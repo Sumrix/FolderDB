@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using FolderDB.Encoding;
 using FolderDB.FileStorage;
+using FolderDB.Infrastructure.Helpers;
 using FolderDB.Retry;
 using Microsoft.Extensions.Logging;
 
@@ -21,6 +22,8 @@ public sealed class StoreOptions
         TimeSpan.FromSeconds(1)
     ];
     private IReadOnlyList<TimeSpan> _reconciliationRetryDelays = _defaultReconciliationDelays;
+    private static readonly IReadOnlyList<IRecordCodec> _defaultCodecs = [new JsonCodec()];
+    private IReadOnlyList<IRecordCodec> _codecs = _defaultCodecs;
 
     /// <summary>
     /// Gets or sets the factory used to create loggers for the store.
@@ -102,12 +105,74 @@ public sealed class StoreOptions
     /// </summary>
     /// <remarks>
     /// The first codec is the default codec, which is used for records without a format. Each codec
-    /// handles the files with its <see cref="IRecordCodec.FileExtension"/>.
+    /// handles the files with its <see cref="IRecordCodec.FileExtension"/>, so no two codecs can have
+    /// the same extension; extensions are compared case-insensitively.
     /// </remarks>
     /// <returns>
     /// The codecs. The default is a single <see cref="JsonCodec"/> with the default options.
     /// </returns>
-    public IRecordCodec[] Codecs { get; set; } = [
-        new JsonCodec()
-    ];
+    /// <exception cref="ArgumentNullException">
+    /// The value is <see langword="null"/> or contains a <see langword="null"/> codec.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The value is empty.
+    ///
+    /// -or-
+    ///
+    /// A codec has a file extension that does not meet the requirements of
+    /// <see cref="IRecordCodec.FileExtension"/>.
+    ///
+    /// -or-
+    ///
+    /// Two codecs have the same file extension.
+    /// </exception>
+    public IReadOnlyList<IRecordCodec> Codecs
+    {
+        get => _codecs;
+        set => _codecs = CopyCheckedCodecs(value);
+    }
+
+    private static IReadOnlyList<IRecordCodec> CopyCheckedCodecs(IReadOnlyList<IRecordCodec> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        IReadOnlyList<IRecordCodec> codecs = [.. value];
+        if (codecs.Count == 0)
+        {
+            throw new ArgumentException("The list of codecs must not be empty.", nameof(value));
+        }
+
+        var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < codecs.Count; i++)
+        {
+            var codec = codecs[i]
+                ?? throw new ArgumentNullException(nameof(value), $"The codec at index {i} is null.");
+
+            var extension = codec.FileExtension;
+            if (!PathHelper.IsValidFileExtension(extension))
+            {
+                throw new ArgumentException(
+                    $"Codec file extension is not valid: index={i} codecType={codec.GetType().Name} extension=\"{extension}\". " +
+                    "The extension must be a period followed by at least one character, with no other period, " +
+                    "no character that is not valid in a file name and no trailing space.",
+                    nameof(value));
+            }
+
+            if (string.Equals(extension, FileStorage.FileStore.TempFileExtension, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    $"Codec file extension is reserved for temporary files: index={i} codecType={codec.GetType().Name} extension=\"{extension}\".",
+                    nameof(value));
+            }
+
+            if (!extensions.Add(extension))
+            {
+                throw new ArgumentException(
+                    $"Multiple codecs have the same file extension: index={i} codecType={codec.GetType().Name} extension=\"{extension}\".",
+                    nameof(value));
+            }
+        }
+
+        return codecs;
+    }
 }

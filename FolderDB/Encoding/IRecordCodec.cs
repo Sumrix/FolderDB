@@ -15,7 +15,8 @@ public interface IRecordCodec
     /// Gets the file extension used for records converted with this codec.
     /// </summary>
     /// <remarks>
-    /// The extension has the form returned by <see cref="Path.GetExtension(string)"/>, for example <c>.json</c>
+    /// The extension has the form returned by <see cref="Path.GetExtension(string)"/>, for example <c>.json</c>.
+    /// <c>.tmp</c> is reserved for temporary files.
     /// </remarks>
     string FileExtension { get; }
 

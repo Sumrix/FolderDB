@@ -34,6 +34,19 @@ public static class PathHelper
         });
     }
 
+    public static bool IsValidFileExtension(string? extension)
+    {
+        // Path.GetExtension returns the part from the last period as a slice of its argument, so it
+        // covers the whole extension only when that is a single leading period followed by at least
+        // one character and no directory separator. A trailing space is rejected on every OS:
+        // Windows drops it from file names, so the files would get another extension.
+        var span = extension.AsSpan();
+        return !span.IsEmpty
+            && Path.GetExtension(span).Length == span.Length
+            && span.IndexOfAny(_invalidChars) < 0
+            && span[^1] != ' ';
+    }
+
     /// <remarks>
     /// Also exceptions from:
     /// <see cref="Path.GetFullPath(string)"/>.

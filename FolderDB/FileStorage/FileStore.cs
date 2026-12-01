@@ -10,6 +10,8 @@ namespace FolderDB.FileStorage;
 
 public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
 {
+    public const string TempFileExtension = ".tmp";
+
     private readonly ILogger<FileStore> _logger = logger ?? NullLogger<FileStore>.Instance;
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
@@ -87,7 +89,7 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
 
         using var _ = _logger.BeginMethodScope();
 
-        var tempPath = path + ".tmp";
+        var tempPath = path + TempFileExtension;
         try
         {
             var directoryPath = Path.GetDirectoryName(path);
