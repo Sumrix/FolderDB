@@ -1,49 +1,54 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 
 namespace FolderDB.Encoding;
 
 /// <summary>
-/// Represents one version of a record schema: it can add the next version or build the schema.
+/// Represents a sequence of schema versions that can be extended with a later version
+/// or built into a <see cref="RecordSchema{TRecord}"/>.
 /// </summary>
-/// <typeparam name="TCurrent">The current record type produced by this builder step.</typeparam>
-public interface IRecordSchemaBuilder<TCurrent> : IRecordSchemaFinalBuilder<TCurrent>
-    where TCurrent : class, IVersionedRecord
+/// <typeparam name="TCurrent">The record type of the latest schema version in the sequence.</typeparam>
+public interface IRecordSchemaBuilder<TCurrent>
+    where TCurrent : class
 {
     /// <summary>
-    /// Adds an upgrade to a newer schema version using serializer metadata resolved from the provided options.
+    /// Adds a later schema version whose records are upgraded from the latest schema version, with the default format.
     /// </summary>
-    /// <typeparam name="TTo">The record type produced by the new schema version.</typeparam>
-    /// <param name="toVersion">The schema version produced by the upgrade step.</param>
-    /// <param name="upgrade">The function that converts the current record to the new record type.</param>
-    /// <param name="options">The serializer options used to resolve <see cref="JsonTypeInfo{T}"/> for <typeparamref name="TTo"/>. If <see langword="null"/>, <see cref="JsonSerializerOptions.Default"/> is used.</param>
-    /// <returns>A builder step that continues the upgrade chain from <typeparamref name="TTo"/>.</returns>
+    /// <remarks>
+    /// The default format uses the default codec, which is the first codec in <see cref="StoreOptions.Codecs"/>.
+    /// </remarks>
+    /// <typeparam name="TNext">The record type of the added schema version.</typeparam>
+    /// <param name="version">The added schema version.</param>
+    /// <param name="upgrade">A function that converts a record of the latest schema version to a record of the added schema version.</param>
+    /// <returns>A builder for the sequence that ends with the added schema version.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="upgrade"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="toVersion"/> is not greater than the current schema version.</exception>
-    /// <exception cref="InvalidOperationException">Serializer metadata for <typeparamref name="TTo"/> cannot be resolved from <paramref name="options"/>.</exception>
-    [RequiresUnreferencedCode("Uses reflection-based resolver via populateMissingResolver.")]
-    [RequiresDynamicCode("May require runtime code generation for reflection-based serialization.")]
-    public IRecordSchemaBuilder<TTo> UpgradeTo<TTo>(
-        int toVersion,
-        Func<TCurrent, TTo> upgrade,
-        JsonSerializerOptions? options = null)
-        where TTo : class, IVersionedRecord;
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="version"/> is less than or equal to the latest schema version.</exception>
+    [RequiresUnreferencedCode(RecordSchema.ReflectionMessage)]
+    [RequiresDynamicCode(RecordSchema.ReflectionMessage)]
+    IRecordSchemaBuilder<TNext> UpgradeTo<TNext>(
+        int version,
+        Func<TCurrent, TNext> upgrade)
+        where TNext : class;
 
     /// <summary>
-    /// Adds an upgrade to a newer schema version using explicit serializer metadata.
+    /// Adds a later schema version whose records are upgraded from the latest schema version, with the specified format.
     /// </summary>
-    /// <typeparam name="TTo">The record type produced by the new schema version.</typeparam>
-    /// <param name="toVersion">The schema version produced by the upgrade step.</param>
-    /// <param name="upgrade">The function that converts the current record to the new record type.</param>
-    /// <param name="toTypeInfo">The serializer metadata used to read records of version <paramref name="toVersion"/>.</param>
-    /// <returns>A builder step that continues the upgrade chain from <typeparamref name="TTo"/>.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="upgrade"/> or <paramref name="toTypeInfo"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="toVersion"/> is not greater than the current schema version.</exception>
-    public IRecordSchemaBuilder<TTo> UpgradeTo<TTo>(
-        int toVersion,
-        Func<TCurrent, TTo> upgrade,
-        JsonTypeInfo<TTo> toTypeInfo)
-        where TTo : class, IVersionedRecord;
+    /// <typeparam name="TNext">The record type of the added schema version.</typeparam>
+    /// <param name="version">The added schema version.</param>
+    /// <param name="upgrade">A function that converts a record of the latest schema version to a record of the added schema version.</param>
+    /// <param name="format">The format of the records of the added schema version.</param>
+    /// <returns>A builder for the sequence that ends with the added schema version.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="upgrade"/> or <paramref name="format"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="version"/> is less than or equal to the latest schema version.</exception>
+    IRecordSchemaBuilder<TNext> UpgradeTo<TNext>(
+        int version,
+        Func<TCurrent, TNext> upgrade,
+        IRecordFormat<TNext> format)
+        where TNext : class;
+
+    /// <summary>
+    /// Builds a schema from the sequence of schema versions.
+    /// </summary>
+    /// <returns>The created schema.</returns>
+    RecordSchema<TCurrent> Build();
 }

@@ -15,8 +15,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace FolderDB.Tests;
 
 // Decision makers and executors intentionally have no duplicate unit tests. They are direct,
-// elementary translations of the decision collections in docs/index-reconciliation-rulebook.md;
-// reproducing those collections as test expectations would create a second implementation of the
+// elementary translations of the decision tables in docs/index-reconciliation-rulebook.md;
+// reproducing those tables as test expectations would create a second implementation of the
 // same rules. These tests focus on the non-obvious orchestration behavior of FileReconciler.
 public class FileReconcilerTests
 {
@@ -24,7 +24,7 @@ public class FileReconcilerTests
     public async Task ReconcileAsync_NewReadableFile_AddsItToIndex()
     {
         await using var harness = await Harness.CreateUnversionedAsync();
-        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", 1, "value"));
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "value"));
 
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
@@ -38,7 +38,7 @@ public class FileReconcilerTests
     {
         var scriptedStore = new ScriptedFileStore(new FileStore());
         await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
-        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", 1, "first"));
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "first"));
         scriptedStore.EnqueueWriteResult(
             path,
             () => throw new InvalidOperationException(
@@ -52,7 +52,7 @@ public class FileReconcilerTests
     {
         var scriptedStore = new ScriptedFileStore(new FileStore());
         await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
-        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", 1, "value"));
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "value"));
         scriptedStore.EnqueueFingerprintResult(
             path,
             () => throw new InvalidOperationException("Unexpected reconciliation failure."));
@@ -71,10 +71,10 @@ public class FileReconcilerTests
         string fileId)
     {
         await using var harness = await Harness.CreateUnversionedAsync();
-        var path = await harness.WriteAsync("record.json", new TestRecord(indexedId, 1, "first"));
+        var path = await harness.WriteAsync("record.json", new TestRecord(indexedId, "first"));
         await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
-        await harness.WriteAsync("record.json", new TestRecord(fileId, 1, "second"));
+        await harness.WriteAsync("record.json", new TestRecord(fileId, "second"));
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
@@ -88,12 +88,11 @@ public class FileReconcilerTests
     {
         var scriptedStore = new ScriptedFileStore(new FileStore());
         await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
-        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", 1, "first"));
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "first"));
+        var replacement = await TestFiles.ToJsonAsync(new TestRecord("id-1", "second"), schemaVersion: null);
         var firstFingerprint = new FileStore().GetFileFingerprint(path);
         scriptedStore.EnqueueFingerprintResult(path, firstFingerprint);
-        scriptedStore.EnqueueFingerprintResult(
-            path,
-            () => ReplaceFile(path, new TestRecord("id-1", 1, "second")));
+        scriptedStore.EnqueueFingerprintResult(path, () => ReplaceFile(path, replacement));
 
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
@@ -108,12 +107,11 @@ public class FileReconcilerTests
     {
         var scriptedStore = new ScriptedFileStore(new FileStore());
         await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
-        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", 1, "first"));
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "first"));
+        var replacement = await TestFiles.ToJsonAsync(new TestRecord("id-2", "second"), schemaVersion: null);
         var firstFingerprint = new FileStore().GetFileFingerprint(path);
         scriptedStore.EnqueueFingerprintResult(path, firstFingerprint);
-        scriptedStore.EnqueueFingerprintResult(
-            path,
-            () => ReplaceFile(path, new TestRecord("id-2", 1, "second")));
+        scriptedStore.EnqueueFingerprintResult(path, () => ReplaceFile(path, replacement));
 
         var firstResult = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
@@ -135,7 +133,7 @@ public class FileReconcilerTests
     {
         var scriptedStore = new ScriptedFileStore(new FileStore());
         await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
-        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", 1, "value"));
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "value"));
         await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         scriptedStore.EnqueueFingerprintResult(
@@ -157,7 +155,7 @@ public class FileReconcilerTests
     public async Task ReconcileAsync_MissingIndexedFile_RemovesItFromIndex()
     {
         await using var harness = await Harness.CreateUnversionedAsync();
-        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", 1, "value"));
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "value"));
         await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         File.Delete(path);
@@ -171,7 +169,7 @@ public class FileReconcilerTests
     public async Task ReconcileAsync_InvalidIndexedFile_StoresErrorState()
     {
         await using var harness = await Harness.CreateUnversionedAsync();
-        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", 1, "value"));
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "value"));
         await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         await File.WriteAllTextAsync(path, "invalid json", TestContext.Current.CancellationToken);
@@ -187,14 +185,14 @@ public class FileReconcilerTests
     public async Task ReconcileAsync_LegacyCurrentFile_UpdatesFileAndIndexedPhysicalState()
     {
         await using var harness = await Harness.CreateVersionedAsync();
-        var path = await harness.WriteLegacyAsync("record.json", new LegacyTestRecord("id-1", 0, "legacy"));
+        var path = await harness.WriteLegacyAsync("record.json", new LegacyTestRecord("id-1", "legacy"));
 
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
         var persisted = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
         JsonSerializer.Deserialize(persisted, TestsJsonContext.Default.TestRecord)
-            .Should().Be(new TestRecord("id-1", 1, "migrated-legacy"));
+            .Should().Be(new TestRecord("id-1", "migrated-legacy"));
         persisted.Should().NotContain("LegacyValue");
 
         var state = harness.Index.Records["id-1"].GetCurrentFileState();
@@ -206,8 +204,8 @@ public class FileReconcilerTests
     public async Task ReconcileAsync_LegacyDormantFile_DoesNotUpdateFile()
     {
         await using var harness = await Harness.CreateVersionedAsync();
-        var legacyPath = await harness.WriteLegacyAsync("legacy.json", new LegacyTestRecord("id-1", 0, "legacy"));
-        var currentPath = await harness.WriteAsync("current.json", new TestRecord("id-1", 1, "current"));
+        var legacyPath = await harness.WriteLegacyAsync("legacy.json", new LegacyTestRecord("id-1", "legacy"));
+        var currentPath = await harness.WriteAsync("current.json", new TestRecord("id-1", "current"));
 
         await harness.Reconciler.ReconcileAsync(currentPath, TestContext.Current.CancellationToken);
         var result = await harness.Reconciler.ReconcileAsync(legacyPath, TestContext.Current.CancellationToken);
@@ -223,7 +221,7 @@ public class FileReconcilerTests
     {
         var scriptedStore = new ScriptedFileStore(new FileStore());
         await using var harness = await Harness.CreateVersionedAsync(scriptedStore);
-        var path = await harness.WriteLegacyAsync("record.json", new LegacyTestRecord("id-1", 0, "legacy"));
+        var path = await harness.WriteLegacyAsync("record.json", new LegacyTestRecord("id-1", "legacy"));
         scriptedStore.EnqueueWriteResult(
             path,
             new FileWriteResult(
@@ -246,10 +244,56 @@ public class FileReconcilerTests
     }
 
     [Fact]
+    public async Task ReconcileAsync_LegacyCurrentFileInAnotherFormat_MovesRecordToCurrentFormatFile()
+    {
+        await using var harness = await Harness.CreateVersionedWithAlternativeCurrentFormatAsync();
+        var legacyPath = await harness.WriteLegacyAsync("record.json", new LegacyTestRecord("id-1", "legacy"));
+
+        var result = await harness.Reconciler.ReconcileAsync(legacyPath, TestContext.Current.CancellationToken);
+
+        result.Should().Be(RetryDecision.Complete);
+        File.Exists(legacyPath).Should().BeFalse();
+        var currentPath = Path.Combine(harness.CollectionPath, "id-1.alt");
+        var persisted = await File.ReadAllTextAsync(currentPath, TestContext.Current.CancellationToken);
+        JsonSerializer.Deserialize(persisted, TestsJsonContext.Default.TestRecord)
+            .Should().Be(new TestRecord("id-1", "migrated-legacy"));
+
+        var record = harness.Index.Records["id-1"];
+        record.Files.Keys.Should().BeEquivalentTo(["id-1.alt"]);
+        var state = record.GetCurrentFileState();
+        state.ErrorInfo.Should().BeNull();
+        state.SchemaVersion.Should().Be(1);
+        state.Fingerprint.Should().Be(new FileStore().GetFileFingerprint(currentPath));
+    }
+
+    // The extension of an indexed record file no longer matches the format of its schema version,
+    // for example because its codec was removed. The file is invalid, and the decision is made
+    // without reading it: a scripted read would turn into a transient error instead.
+    [Fact]
+    public async Task ReconcileAsync_IndexedFileNotInSchemaVersionFormat_StoresFormatErrorWithoutReading()
+    {
+        var scriptedStore = new ScriptedFileStore(new FileStore());
+        await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
+        var record = new TestRecord("id-1", "value");
+        var path = await harness.WriteAsync("record.alt", record);
+        harness.Engine.Upsert("id-1", "record.alt", new FileStore().GetFileFingerprint(path), null, record)
+            .Should().Be(IndexOperationResult.Applied);
+        scriptedStore.EnqueueReadAccessResult(path, FileErrorPersistence.Transient, new IOException("must not be read"));
+
+        var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
+
+        result.Should().Be(RetryDecision.Complete);
+        var state = harness.Index.Records["id-1"].GetCurrentFileState();
+        state.ErrorInfo.Should().NotBeNull();
+        state.ErrorInfo!.Reason.Should().Be(FileErrorReason.Invalid);
+        state.ErrorInfo.Message.Should().Contain("does not match its schema version");
+    }
+
+    [Fact]
     public async Task ReconcileAsync_CurrentVersionedFileWithMissingIndexedSchema_BackfillsSchemaVersion()
     {
         await using var harness = await Harness.CreateVersionedAsync();
-        var record = new TestRecord("id-1", 1, "current");
+        var record = new TestRecord("id-1", "current");
         var path = await harness.WriteAsync("record.json", record);
         var fingerprint = new FileStore().GetFileFingerprint(path);
         harness.Engine.Upsert("id-1", "record.json", fingerprint, null, record)
@@ -266,10 +310,10 @@ public class FileReconcilerTests
     public async Task ContinueAfterRead_WithHeldMatchingLock_UpdatesIndex()
     {
         await using var harness = await Harness.CreateUnversionedAsync();
-        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", 1, "first"));
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "first"));
         await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
-        await harness.WriteAsync("record.json", new TestRecord("ID-1", 1, "second"));
+        await harness.WriteAsync("record.json", new TestRecord("ID-1", "second"));
         var readResult = await harness.Store.ReadAsync(path, TestContext.Current.CancellationToken);
         using var sharedScope = await harness.Index.EnterSharedScopeAsync(TestContext.Current.CancellationToken);
         using var recordScope = await sharedScope.LockRecordAsync("id-1", TestContext.Current.CancellationToken);
@@ -288,10 +332,10 @@ public class FileReconcilerTests
     public async Task ContinueAfterRead_WithDifferentFileId_DeletesStaleIndexEntryAndRequestsRetry()
     {
         await using var harness = await Harness.CreateUnversionedAsync();
-        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", 1, "first"));
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "first"));
         await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
-        await harness.WriteAsync("record.json", new TestRecord("id-2", 1, "second"));
+        await harness.WriteAsync("record.json", new TestRecord("id-2", "second"));
         var readResult = await harness.Store.ReadAsync(path, TestContext.Current.CancellationToken);
         using var sharedScope = await harness.Index.EnterSharedScopeAsync(TestContext.Current.CancellationToken);
         using var recordScope = await sharedScope.LockRecordAsync("id-1", TestContext.Current.CancellationToken);
@@ -311,7 +355,7 @@ public class FileReconcilerTests
     public async Task ContinueAfterRead_LegacyFile_UpdatesIndexAndRequestsRetry()
     {
         await using var harness = await Harness.CreateVersionedAsync();
-        var path = await harness.WriteLegacyAsync("record.json", new LegacyTestRecord("id-1", 0, "legacy"));
+        var path = await harness.WriteLegacyAsync("record.json", new LegacyTestRecord("id-1", "legacy"));
         var readResult = await harness.Store.ReadAsync(path, TestContext.Current.CancellationToken);
         using var sharedScope = await harness.Index.EnterSharedScopeAsync(TestContext.Current.CancellationToken);
         using var recordScope = await sharedScope.LockRecordAsync("id-1", TestContext.Current.CancellationToken);
@@ -323,11 +367,9 @@ public class FileReconcilerTests
         (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Should().Contain("LegacyValue");
     }
 
-    private static FileFingerprint ReplaceFile(
-        string path,
-        TestRecord record)
+    private static FileFingerprint ReplaceFile(string path, string json)
     {
-        File.WriteAllText(path, JsonSerializer.Serialize(record, TestsJsonContext.Default.TestRecord));
+        File.WriteAllText(path, json);
         return new FileStore().GetFileFingerprint(path);
     }
 
@@ -356,39 +398,59 @@ public class FileReconcilerTests
         public CollectionIndex<string, TestRecord, string> Index { get; }
         public RecordStore<string, TestRecord> Store { get; }
         public FileReconciler<string, TestRecord, string> Reconciler { get; }
+        public int? CurrentSchemaVersion { get; private init; }
 
         public static async Task<Harness> CreateUnversionedAsync(IFileStore? fileStore = null)
         {
-            var policy = new RecordSchemaBuilder()
-                .WithoutVersioning(TestsJsonContext.Default.TestRecord);
-            return await CreateAsync(policy, fileStore);
+            var policy = RecordSchema.WithoutVersioning(
+                JsonCodec.CreateFormat(TestsJsonContext.Default.TestRecord));
+            return await CreateAsync(policy, currentSchemaVersion: null, fileStore);
         }
 
         public static async Task<Harness> CreateVersionedAsync(IFileStore? fileStore = null)
         {
-            var policy = new RecordSchemaBuilder()
+            var policy = RecordSchema
                 .StartWith<LegacyTestRecord>(0)
-                .UpgradeTo(1, legacy => new TestRecord(legacy.Id, 1, $"migrated-{legacy.LegacyValue}"))
+                .UpgradeTo(1, legacy => new TestRecord(legacy.Id, $"migrated-{legacy.LegacyValue}"))
                 .Build();
-            return await CreateAsync(policy, fileStore);
+            return await CreateAsync(policy, currentSchemaVersion: 1, fileStore);
+        }
+
+        // Version 0 is in the default JSON format, version 1 in the alternative one, so updating a
+        // legacy file has to move it to another extension.
+        public static async Task<Harness> CreateVersionedWithAlternativeCurrentFormatAsync()
+        {
+            var policy = RecordSchema
+                .StartWith<LegacyTestRecord>(0)
+                .UpgradeTo(
+                    1,
+                    legacy => new TestRecord(legacy.Id, $"migrated-{legacy.LegacyValue}"),
+                    new AlternativeJsonFormat<TestRecord>(TestsJsonContext.Default.TestRecord))
+                .Build();
+            return await CreateAsync(
+                policy,
+                currentSchemaVersion: 1,
+                fileStore: null,
+                new RecordCodecRegistry([new JsonCodec(), new AlternativeJsonCodec()]));
         }
 
         private static async Task<Harness> CreateAsync(
             RecordSchema<TestRecord> policy,
-            IFileStore? fileStore)
+            int? currentSchemaVersion,
+            IFileStore? fileStore,
+            RecordCodecRegistry? codecs = null)
         {
             var rootPath = Directory.CreateTempSubdirectory().FullName;
             var collectionPath = Path.Combine(rootPath, "collection");
             var indexPath = Path.Combine(rootPath, "index.json");
             Directory.CreateDirectory(collectionPath);
 
-            var codec = new RecordCodec<string, TestRecord>(policy);
             var context = TestCollectionContext.Create<string, TestRecord, string>(
                 static record => record.Value,
                 static record => [record.Id],
                 StringComparer.OrdinalIgnoreCase,
                 StringComparer.OrdinalIgnoreCase,
-                codec,
+                policy,
                 TestsJsonContext.Default.String,
                 TestsJsonContext.Default.String);
             var persistence = TestCollectionContext.CreateJsonIndexPersistence(
@@ -402,32 +464,26 @@ public class FileReconcilerTests
                 autoSaveEnabled: false);
             var index = new CollectionIndex<string, TestRecord, string>(engine, context);
             var effectiveFileStore = fileStore ?? new FileStore();
-            var store = new RecordStore<string, TestRecord>(codec, effectiveFileStore);
+            var store = TestCollectionContext.CreateRecordStore<string, TestRecord>(policy, effectiveFileStore, codecs);
             var reconciler = new FileReconciler<string, TestRecord, string>(
                 context,
                 effectiveFileStore,
                 store,
+                TestCollectionContext.CreateWriter(collectionPath, context, store),
                 index,
                 NullLogger<FileReconciler<string, TestRecord, string>>.Instance);
 
-            return new(rootPath, collectionPath, engine, index, store, reconciler);
+            return new(rootPath, collectionPath, engine, index, store, reconciler)
+            {
+                CurrentSchemaVersion = currentSchemaVersion,
+            };
         }
 
-        public async Task<string> WriteAsync(string fileName, TestRecord record)
-        {
-            var path = Path.Combine(CollectionPath, fileName);
-            await File.WriteAllTextAsync(
-                path,
-                JsonSerializer.Serialize(record, TestsJsonContext.Default.TestRecord));
-            return path;
-        }
+        public Task<string> WriteAsync(string fileName, TestRecord record)
+            => TestFiles.WriteAsync(Path.Combine(CollectionPath, fileName), record, CurrentSchemaVersion);
 
-        public async Task<string> WriteLegacyAsync(string fileName, LegacyTestRecord record)
-        {
-            var path = Path.Combine(CollectionPath, fileName);
-            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(record));
-            return path;
-        }
+        public Task<string> WriteLegacyAsync(string fileName, LegacyTestRecord record)
+            => TestFiles.WriteAsync(Path.Combine(CollectionPath, fileName), record, schemaVersion: 0);
 
         public async ValueTask DisposeAsync()
         {

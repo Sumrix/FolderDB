@@ -4,25 +4,24 @@ using System.Threading.Tasks;
 using FolderDB.Encoding;
 using FolderDB.FileStorage;
 using FolderDB.Indexing.Scopes;
-using FolderDB.Indexing.State;
+using FolderDB.Runtime;
 
 namespace FolderDB.Indexing.Reconciliation;
 
 internal class FileUpdateDecisionExecutor<TKey, TRecord, TProjection>(
-    RecordStore<TKey, TRecord> recordStore)
+    IndexedRecordWriter<TKey, TRecord, TProjection> writer)
     where TKey : notnull
+    where TRecord : class, IRecord<TKey>
 {
-    public async Task<FileError?> ExecuteAsync(
+    public async Task<OperationResult> ExecuteAsync(
         FileUpdateDecision decision,
-        string path,
-        string fileName,
-        FileReadResult<RecordDecodeResult<TRecord>> readResult,
+        FileReadResult<RecordReadResult<TRecord>> readResult,
         RecordScope<TKey, TRecord, TProjection> fileRecordScope,
         CancellationToken cancellationToken)
     {
         if (decision == FileUpdateDecision.DoNothing)
         {
-            return null;
+            return OperationResult.Success;
         }
 
         if (decision != FileUpdateDecision.UpdateFile)
@@ -30,25 +29,6 @@ internal class FileUpdateDecisionExecutor<TKey, TRecord, TProjection>(
             throw new ArgumentOutOfRangeException(nameof(decision), decision, null);
         }
 
-        var writeResult = await recordStore.WriteAsync(path, readResult.Value.Record, cancellationToken);
-        if (!writeResult.IsSuccess)
-        {
-            return writeResult.Error;
-        }
-
-        var result = fileRecordScope.Upsert(
-            fileName,
-            writeResult.Fingerprint.Value,
-            readResult.Value.TargetSchemaVersion,
-            readResult.Value.Record);
-        return result switch
-        {
-            IndexOperationResult.Applied => null,
-            IndexOperationResult.NoChanges =>
-                throw new InvalidOperationException("File update result did not apply to the index."),
-            IndexOperationResult.BlockedByAnotherId =>
-                throw new InvalidOperationException("File update result belongs to another id."),
-            _ => throw new ArgumentOutOfRangeException(nameof(result), result, null)
-        };
+        return await writer.UpsertAsync(fileRecordScope, readResult.Value.Record, cancellationToken);
     }
 }

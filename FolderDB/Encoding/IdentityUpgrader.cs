@@ -1,6 +1,6 @@
 namespace FolderDB.Encoding;
 
-public class IdentityUpgrader<TCurrent> : IRecordUpgrader<TCurrent, TCurrent>
+internal class IdentityUpgrader<TCurrent> : IRecordUpgrader<TCurrent, TCurrent>
 {
     public TCurrent Upgrade(TCurrent record)
     {

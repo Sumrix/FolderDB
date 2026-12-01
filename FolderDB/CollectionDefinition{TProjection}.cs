@@ -24,7 +24,7 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : ICollectionDefin
     where TKey : notnull
 {
     private string? _name;
-    private IRecordCodec<TKey, TRecord> _codec;
+    private RecordSchema<TRecord> _schema;
     private Func<TRecord, TProjection> _projection = null!;
 
     /// <inheritdoc/>
@@ -78,19 +78,18 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : ICollectionDefin
     public Func<TRecord, IEnumerable<string>>? FileNames { get; set; }
 
     /// <summary>
-    /// Gets or sets a codec that converts between records and the files.
+    /// Gets or sets the schema that describes the upgrades between versions of the collection's records,
+    /// and the format of each version.
     /// </summary>
-    /// <returns>
-    /// The codec that converts between records and the files.
-    /// </returns>
+    /// <returns>The schema of the records.</returns>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
-    public IRecordCodec<TKey, TRecord> Codec
+    public RecordSchema<TRecord> Schema
     {
-        get => _codec;
+        get => _schema;
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            _codec = value;
+            _schema = value;
         }
     }
 
@@ -117,51 +116,39 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : ICollectionDefin
     [RequiresDynamicCode("May require runtime code generation for reflection-based serialization.")]
     public CollectionDefinition()
         : this(
-            new RecordCodec<TKey, TRecord>(new RecordSchemaBuilder().WithoutVersioning<TRecord>()),
+            RecordSchema.WithoutVersioning<TRecord>(),
             (JsonTypeInfo<TKey>)IndexJsonOptions.Reflection.GetTypeInfo(typeof(TKey)),
             (JsonTypeInfo<TProjection>)IndexJsonOptions.Reflection.GetTypeInfo(typeof(TProjection)))
     {
     }
 
     public CollectionDefinition(
-        IRecordCodec<TKey, TRecord> codec,
+        RecordSchema<TRecord> schema,
         JsonTypeInfo<TKey> keyTypeInfo,
         JsonTypeInfo<TProjection> projectionTypeInfo)
     {
-        ArgumentNullException.ThrowIfNull(codec);
+        ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(keyTypeInfo);
         ArgumentNullException.ThrowIfNull(projectionTypeInfo);
 
-        _codec = codec;
+        _schema = schema;
         KeyTypeInfo = keyTypeInfo;
         ProjectionTypeInfo = projectionTypeInfo;
     }
 
-    /// <summary>
-    /// Asynchronously creates and starts the engine that runs the collection.
-    /// </summary>
-    /// <param name="collectionPath">The directory that holds the collection.</param>
-    /// <param name="indexFilePath">The file the collection index is persisted to.</param>
-    /// <param name="storeContext">
-    /// The values and services of the store that the collection is started in.
-    /// </param>
-    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>
-    /// A task that returns the asynchronous start operation, which wraps the started engine.
-    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="storeContext"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     /// <remarks>
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, string, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
-    public async Task<ICollectionEngine> StartEngineAsync(
+    async Task<ICollectionEngine> ICollectionDefinition.StartEngineAsync(
         string collectionPath,
         string indexFilePath,
         StoreContext storeContext,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
         return await CollectionEngine<TKey, TRecord, TProjection>.StartAsync(
             collectionPath,

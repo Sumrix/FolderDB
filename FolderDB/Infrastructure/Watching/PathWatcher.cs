@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using FolderDB.Infrastructure.Helpers;
 using FolderDB.Infrastructure.Logging;
 using Microsoft.Extensions.Logging;
@@ -11,7 +13,7 @@ public class PathWatcher : IDisposable
 {
     private readonly FileSystemWatcher _watcher;
     private readonly ILogger<PathWatcher> _logger;
-    private readonly string? _extensionFilter;
+    private readonly HashSet<string>? _extensions;
 
     /// <remarks>
     /// Also exceptions from:
@@ -30,12 +32,11 @@ public class PathWatcher : IDisposable
     /// Also exceptions from:
     /// <see cref="FileSystemWatcher(string, string)"/>.
     /// </remarks>
-    public PathWatcher(string path, string? extensionFilter = null, ILogger<PathWatcher>? logger = null)
+    public PathWatcher(string path, IEnumerable<string>? extensions = null, ILogger<PathWatcher>? logger = null)
     {
         _logger = logger ?? NullLogger<PathWatcher>.Instance;
-        _extensionFilter = extensionFilter;
-        var filter = extensionFilter != null ? "*" + _extensionFilter : "*";
-        _watcher = new FileSystemWatcher(path, filter)
+        _extensions = extensions?.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _watcher = new FileSystemWatcher(path, "*")
         {
             IncludeSubdirectories = false,
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
@@ -69,9 +70,9 @@ public class PathWatcher : IDisposable
             if (!MatchesFilter(path))
             {
                 _logger.LogTrace(
-                    "Watcher path ignored by filter: path=\"{Path}\" filter={Filter}",
+                    "Watcher path ignored by extension: path=\"{Path}\" extensions={Extensions}",
                     path,
-                    _watcher.Filter);
+                    string.Join(",", _extensions!));
                 return;
             }
 
@@ -94,7 +95,7 @@ public class PathWatcher : IDisposable
 
     private bool MatchesFilter(string path)
     {
-        return _extensionFilter is null || path.EndsWith(_extensionFilter, StringComparison.OrdinalIgnoreCase);
+        return _extensions is null || _extensions.Contains(Path.GetExtension(path));
     }
 
     public void Dispose()

@@ -32,8 +32,8 @@ public sealed class IndexedCollectionTests
     private static CollectionDefinition<string, PlainTestRecord> CreateCollectionDefinition()
     {
         return new CollectionDefinition<string, PlainTestRecord>(
-            new RecordCodec<string, PlainTestRecord>(
-                new RecordSchemaBuilder().WithoutVersioning(TestsJsonContext.Default.PlainTestRecord)),
+            RecordSchema.WithoutVersioning(
+                JsonCodec.CreateFormat(TestsJsonContext.Default.PlainTestRecord)),
             TestsJsonContext.Default.String);
     }
 }

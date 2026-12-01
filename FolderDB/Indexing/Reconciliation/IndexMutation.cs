@@ -5,5 +5,6 @@ internal enum IndexMutation : byte
     None,
     Delete,
     UpsertRecord,
-    UpsertError
+    UpsertReadError,
+    UpsertFormatError
 }

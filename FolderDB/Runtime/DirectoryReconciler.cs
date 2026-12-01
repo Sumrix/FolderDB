@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using FolderDB.Encoding;
 using FolderDB.Indexing;
 using FolderDB.Indexing.Reconciliation;
 using FolderDB.Infrastructure.Helpers;
@@ -16,6 +17,7 @@ namespace FolderDB.Runtime;
 
 internal sealed class DirectoryReconciler<TKey, TRecord, TProjection>(
     string collectionPath,
+    RecordCodecRegistry codecs,
     CollectionIndex<TKey, TRecord, TProjection> index,
     FileReconciler<TKey, TRecord, TProjection> fileReconciler,
     Action<string, bool> requestFileReconcile,
@@ -29,10 +31,11 @@ internal sealed class DirectoryReconciler<TKey, TRecord, TProjection>(
         var stopwatch = Stopwatch.StartNew();
         logger.LogDebug("Rescan started: path=\"{Path}\"", collectionPath);
 
-        IEnumerable<string> filesOnDisk;
+        IEnumerable<string> supportedFileNames;
         try
         {
-            filesOnDisk = Directory.GetFiles(collectionPath, "*.json", SearchOption.TopDirectoryOnly)
+            supportedFileNames = Directory.GetFiles(collectionPath, "*", SearchOption.TopDirectoryOnly)
+                .Where(codecs.IsSupportedFile)
                 .Select(path => Path.GetFileName(path));
         }
         catch (DirectoryNotFoundException)
@@ -54,7 +57,7 @@ internal sealed class DirectoryReconciler<TKey, TRecord, TProjection>(
         HashSet<string> processingFileNames;
         using (var sharedIndexScope = await index.EnterSharedScopeAsync(cancellationToken))
         {
-            processingFileNames = filesOnDisk
+            processingFileNames = supportedFileNames
                 .Union(sharedIndexScope.Files.Keys)
                 .ToHashSet(PathHelper.OSDependedPathComparer);
         }

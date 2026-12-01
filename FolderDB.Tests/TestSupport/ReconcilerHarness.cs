@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Text.Json;
 using System.Threading.Tasks;
 using FolderDB.Encoding;
 using FolderDB.FileStorage;
@@ -56,21 +55,20 @@ internal sealed class ReconcilerHarness : IAsyncDisposable
 
     public static async Task<ReconcilerHarness> CreateAsync(IFileStore? fileStore = null)
     {
-        var recordSchema = new RecordSchemaBuilder()
+        var recordSchema = RecordSchema
             .StartWith<LegacyTestRecord>(0)
-            .UpgradeTo(1, legacy => new TestRecord(legacy.Id, 1, $"migrated-{legacy.LegacyValue}"))
+            .UpgradeTo(1, legacy => new TestRecord(legacy.Id, $"migrated-{legacy.LegacyValue}"))
             .Build();
         var rootPath = Directory.CreateTempSubdirectory().FullName;
         var collectionPath = Path.Combine(rootPath, "collection");
         var indexPath = Path.Combine(rootPath, "index-state.json");
         Directory.CreateDirectory(collectionPath);
-        var codec = new RecordCodec<string, TestRecord>(recordSchema);
         var collection = TestCollectionContext.Create<string, TestRecord, string>(
             static value => value.Value,
             static record => [record.Id],
             StringComparer.Ordinal,
             StringComparer.Ordinal,
-            codec,
+            recordSchema,
             TestsJsonContext.Default.String,
             TestsJsonContext.Default.String);
 
@@ -85,16 +83,18 @@ internal sealed class ReconcilerHarness : IAsyncDisposable
         var index = new CollectionIndex<string, TestRecord, string>(indexEngine, collection);
 
         var effectiveFileStore = fileStore ?? new FileStore();
-        var store = new RecordStore<string, TestRecord>(codec, effectiveFileStore);
+        var store = TestCollectionContext.CreateRecordStore<string, TestRecord>(recordSchema, effectiveFileStore);
         var retryScheduler = new InlineRetryScheduler();
         var fileReconciler = new FileReconciler<string, TestRecord, string>(
             collection,
             effectiveFileStore,
             store,
+            TestCollectionContext.CreateWriter(collectionPath, collection, store),
             index,
             NullLogger<FileReconciler<string, TestRecord, string>>.Instance);
         var directoryReconciler = new DirectoryReconciler<string, TestRecord, string>(
             collectionPath,
+            TestCollectionContext.Codecs,
             index,
             fileReconciler,
             (path, minBackoff) => retryScheduler.Enqueue(path, fileReconciler.ReconcileAsync, minBackoff),
@@ -109,19 +109,11 @@ internal sealed class ReconcilerHarness : IAsyncDisposable
             directoryReconciler);
     }
 
-    public async Task<string> WriteRecordAsync(string fileName, TestRecord record)
-    {
-        var path = Path.Combine(CollectionPath, fileName);
-        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(record, TestsJsonContext.Default.TestRecord));
-        return path;
-    }
+    public Task<string> WriteRecordAsync(string fileName, TestRecord record)
+        => TestFiles.WriteAsync(Path.Combine(CollectionPath, fileName), record, schemaVersion: 1);
 
-    public async Task<string> WriteLegacyRecordAsync(string fileName, LegacyTestRecord record)
-    {
-        var path = Path.Combine(CollectionPath, fileName);
-        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(record));
-        return path;
-    }
+    public Task<string> WriteLegacyRecordAsync(string fileName, LegacyTestRecord record)
+        => TestFiles.WriteAsync(Path.Combine(CollectionPath, fileName), record, schemaVersion: 0);
 
     public async ValueTask DisposeAsync()
     {
@@ -137,4 +129,4 @@ internal sealed class ReconcilerHarness : IAsyncDisposable
     }
 }
 
-internal sealed record LegacyTestRecord(string Id, int SchemaVersion, string LegacyValue) : IVersionedRecord;
+internal sealed record LegacyTestRecord(string Id, string LegacyValue);

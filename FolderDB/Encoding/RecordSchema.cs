@@ -1,47 +1,73 @@
 using System;
-using System.Text.Json.Serialization.Metadata;
+using System.Diagnostics.CodeAnalysis;
 
 namespace FolderDB.Encoding;
 
 /// <summary>
-/// Describes how records of one type are read and written: how to decode any known schema version
-/// and upgrade it to the current one, and which serializer metadata writes it back.
+/// Provides methods for creating <see cref="RecordSchema{TRecord}"/> instances.
 /// </summary>
-/// <typeparam name="TRecord">The record type produced by this schema.</typeparam>
-public class RecordSchema<TRecord>
+public static class RecordSchema
 {
-    /// <summary>
-    /// Initializes a new <see cref="RecordSchema{TRecord}"/>.
-    /// </summary>
-    /// <param name="decoder">The decoder that reads a record from JSON and upgrades it to the current schema version.</param>
-    /// <param name="jsonTypeInfo">The serializer metadata used to write records.</param>
-    /// <param name="currentSchemaVersion">The current schema version for versioned records, or <see langword="null"/> for non-versioned records.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="decoder"/> or <paramref name="jsonTypeInfo"/> is <see langword="null"/>.</exception>
-    public RecordSchema(
-        ISchemaAwareRecordDecoder<TRecord> decoder,
-        JsonTypeInfo<TRecord> jsonTypeInfo,
-        int? currentSchemaVersion = null)
-    {
-        ArgumentNullException.ThrowIfNull(decoder);
-        ArgumentNullException.ThrowIfNull(jsonTypeInfo);
+    internal const string ReflectionMessage =
+        "A schema step without a format makes the codec resolve the record type through reflection.";
 
-        Decoder = decoder;
-        JsonTypeInfo = jsonTypeInfo;
-        CurrentSchemaVersion = currentSchemaVersion;
+    /// <summary>
+    /// Creates a schema for a record type that does not use schema versions, with the default format.
+    /// </summary>
+    /// <remarks>
+    /// The default format uses the default codec, which is the first codec in <see cref="StoreOptions.Codecs"/>.
+    /// </remarks>
+    /// <typeparam name="T">The record type.</typeparam>
+    /// <returns>The created schema.</returns>
+    [RequiresUnreferencedCode(ReflectionMessage)]
+    [RequiresDynamicCode(ReflectionMessage)]
+    public static RecordSchema<T> WithoutVersioning<T>()
+    {
+        return new RecordSchema<T>(null);
     }
 
     /// <summary>
-    /// Gets the decoder that reads records from JSON and upgrades them to the current schema version.
+    /// Creates a schema for a record type that does not use schema versions, with the specified format.
     /// </summary>
-    public ISchemaAwareRecordDecoder<TRecord> Decoder { get; }
+    /// <typeparam name="T">The record type.</typeparam>
+    /// <param name="format">The format of the records.</param>
+    /// <returns>The created schema.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="format"/> is <see langword="null"/>.</exception>
+    public static RecordSchema<T> WithoutVersioning<T>(IRecordFormat<T> format)
+    {
+        ArgumentNullException.ThrowIfNull(format);
+        return new RecordSchema<T>(format);
+    }
 
     /// <summary>
-    /// Gets the serializer metadata used to write records.
+    /// Starts a schema for a record type that uses schema versions, with the default format.
     /// </summary>
-    public JsonTypeInfo<TRecord> JsonTypeInfo { get; }
+    /// <remarks>
+    /// The default format uses the default codec, which is the first codec in <see cref="StoreOptions.Codecs"/>.
+    /// </remarks>
+    /// <typeparam name="T">The record type of the first schema version.</typeparam>
+    /// <param name="version">The first schema version.</param>
+    /// <returns>A builder for adding later schema versions.</returns>
+    [RequiresUnreferencedCode(ReflectionMessage)]
+    [RequiresDynamicCode(ReflectionMessage)]
+    public static IRecordSchemaBuilder<T> StartWith<T>(int version)
+        where T : class
+    {
+        return new RecordSchemaBuilderStep<T, T>(version, null, null, null);
+    }
 
     /// <summary>
-    /// Gets the current schema version, or <see langword="null"/> if versioning is not used.
+    /// Starts a schema for a record type that uses schema versions, with the specified format.
     /// </summary>
-    public int? CurrentSchemaVersion { get; }
+    /// <typeparam name="T">The record type of the first schema version.</typeparam>
+    /// <param name="version">The first schema version.</param>
+    /// <param name="format">The format of the records of the first schema version.</param>
+    /// <returns>A builder for adding later schema versions.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="format"/> is <see langword="null"/>.</exception>
+    public static IRecordSchemaBuilder<T> StartWith<T>(int version, IRecordFormat<T> format)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(format);
+        return new RecordSchemaBuilderStep<T, T>(version, null, null, format);
+    }
 }

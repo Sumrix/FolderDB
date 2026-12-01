@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using FolderDB.Encoding;
 using FolderDB.FileStorage;
 using FolderDB.Retry;
 using Microsoft.Extensions.Logging;
@@ -95,4 +96,18 @@ public sealed class StoreOptions
         get => _reconciliationRetryDelays;
         set => _reconciliationRetryDelays = RetryDelaysHelper.CopyChecked(value, allowEmpty: false);
     }
+
+    /// <summary>
+    /// Gets or sets the codecs that convert records to and from files.
+    /// </summary>
+    /// <remarks>
+    /// The first codec is the default codec, which is used for records without a format. Each codec
+    /// handles the files with its <see cref="IRecordCodec.FileExtension"/>.
+    /// </remarks>
+    /// <returns>
+    /// The codecs. The default is a single <see cref="JsonCodec"/> with the default options.
+    /// </returns>
+    public IRecordCodec[] Codecs { get; set; } = [
+        new JsonCodec()
+    ];
 }

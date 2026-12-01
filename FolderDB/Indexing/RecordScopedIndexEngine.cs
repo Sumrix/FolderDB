@@ -209,7 +209,7 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
             file.Projection = projection;
             file.Fingerprint = fingerprint;
             // A successfully written reserved file has the codec's current physical schema version.
-            file.SchemaVersion = _context.RecordCodec.CurrentSchemaVersion;
+            file.SchemaVersion = _context.Schema.CurrentSchemaVersion;
             file.Record.RecalculateCurrent();
             _indexState.Records[id] = file.Record;
 

@@ -1,0 +1,161 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Threading.Tasks;
+using FolderDB.Encoding;
+using FolderDB.FileStorage;
+using FolderDB.Tests.TestSupport;
+
+namespace FolderDB.Tests;
+
+public sealed class RecordStoreTests : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory().FullName;
+
+    [Fact]
+    public async Task ReadAsync_WithoutVersioningAndCustomCodecOptions_UsesCodecOptions()
+    {
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        };
+        var store = new RecordStore<string, SnakeCaseRecord>(
+            RecordSchema.WithoutVersioning<SnakeCaseRecord>(),
+            new RecordCodecRegistry([new JsonCodec(options)]),
+            new FileStore());
+        var record = new SnakeCaseRecord("id-1", "value-1");
+        var path = await WriteAsync("record.json", JsonSerializer.Serialize(record, options));
+
+        var result = await store.ReadAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value.SourceSchemaVersion);
+        Assert.Null(result.Value.TargetSchemaVersion);
+        Assert.Equal(record, result.Value.Record);
+    }
+
+    [Fact]
+    public async Task ReadAsync_LegacyFile_ReturnsSourceAndTargetSchemaVersions()
+    {
+        var store = CreateVersionedStore(legacy => new TestRecord(legacy.Id, legacy.Value));
+        var path = await WriteRecordAsync("record.json", new LegacyMigrationRecord("id-1", "value-1"), schemaVersion: 0);
+
+        var result = await store.ReadAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value.SourceSchemaVersion);
+        Assert.Equal(1, result.Value.TargetSchemaVersion);
+        Assert.Equal(new TestRecord("id-1", "value-1"), result.Value.Record);
+    }
+
+    [Fact]
+    public async Task ReadAsync_UpgradeReturnsNull_ReturnsInvalidFileError()
+    {
+        var store = CreateVersionedStore(_ => null!);
+        var path = await WriteRecordAsync("record.json", new LegacyMigrationRecord("id-1", "value-1"), schemaVersion: 0);
+
+        var result = await store.ReadAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(FileErrorReason.Invalid, result.Error?.Reason);
+        Assert.Contains("Upgrade returned null", result.Error!.Exception.Message);
+    }
+
+    [Fact]
+    public async Task ReadAsync_UnsupportedSchemaVersion_ReturnsInvalidFileError()
+    {
+        var store = CreateVersionedStore(legacy => new TestRecord(legacy.Id, legacy.Value));
+        var path = await WriteRecordAsync("record.json", new LegacyMigrationRecord("id-1", "value-1"), schemaVersion: 5);
+
+        var result = await store.ReadAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(FileErrorReason.Invalid, result.Error?.Reason);
+        Assert.Contains("Unsupported schema version", result.Error!.Exception.Message);
+    }
+
+    [Fact]
+    public async Task ReadAsync_FileNotInSchemaVersionFormat_ReturnsInvalidFileError()
+    {
+        var store = new RecordStore<string, TestRecord>(
+            RecordSchema.WithoutVersioning<TestRecord>(),
+            new RecordCodecRegistry([new JsonCodec(), new AlternativeJsonCodec()]),
+            new FileStore());
+        var path = await WriteRecordAsync("record.alt", new TestRecord("id-1", "value"), schemaVersion: null);
+
+        var result = await store.ReadAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(FileErrorReason.Invalid, result.Error?.Reason);
+        Assert.Contains("does not match its schema version", result.Error!.Exception.Message);
+    }
+
+    [Fact]
+    public async Task ReadAsync_ExtensionWithoutCodec_ReturnsInvalidFileError()
+    {
+        var store = CreateVersionedStore(legacy => new TestRecord(legacy.Id, legacy.Value));
+        var path = await WriteRecordAsync("record.txt", new LegacyMigrationRecord("id-1", "value-1"), schemaVersion: 0);
+
+        var result = await store.ReadAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(FileErrorReason.Invalid, result.Error?.Reason);
+        Assert.Contains("No codec is registered", result.Error!.Exception.Message);
+    }
+
+    [Theory]
+    [InlineData(0, ".json")]
+    [InlineData(1, ".json")]
+    [InlineData(5, null)]
+    [InlineData(null, null)]
+    public void GetExpectedFileExtension_Versioned_ReturnsExtensionOfKnownVersionsOnly(int? schemaVersion, string? expected)
+    {
+        var store = CreateVersionedStore(legacy => new TestRecord(legacy.Id, legacy.Value));
+
+        Assert.Equal(expected, store.GetExpectedFileExtension(schemaVersion));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(3)]
+    public void GetExpectedFileExtension_WithoutVersioning_ReturnsDefaultCodecExtension(int? schemaVersion)
+    {
+        var store = new RecordStore<string, TestRecord>(
+            RecordSchema.WithoutVersioning<TestRecord>(),
+            new RecordCodecRegistry([new AlternativeJsonCodec(), new JsonCodec()]),
+            new FileStore());
+
+        Assert.Equal(".alt", store.GetExpectedFileExtension(schemaVersion));
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_directory, recursive: true);
+        }
+        catch
+        {
+        }
+    }
+
+    private static RecordStore<string, TestRecord> CreateVersionedStore(Func<LegacyMigrationRecord, TestRecord> upgrade)
+    {
+        return TestCollectionContext.CreateRecordStore<string, TestRecord>(
+            RecordSchema
+                .StartWith<LegacyMigrationRecord>(0)
+                .UpgradeTo(1, upgrade, JsonCodec.CreateFormat(TestsJsonContext.Default.TestRecord))
+                .Build(),
+            new FileStore());
+    }
+
+    private async Task<string> WriteAsync(string fileName, string content)
+    {
+        var path = Path.Combine(_directory, fileName);
+        await File.WriteAllTextAsync(path, content, TestContext.Current.CancellationToken);
+        return path;
+    }
+
+    private Task<string> WriteRecordAsync<T>(string fileName, T record, int? schemaVersion)
+        => TestFiles.WriteAsync(Path.Combine(_directory, fileName), record, schemaVersion);
+
+    private sealed record SnakeCaseRecord(string Id, string DisplayValue) : IRecord<string>;
+
+    private sealed record LegacyMigrationRecord(string Id, string Value);
+}

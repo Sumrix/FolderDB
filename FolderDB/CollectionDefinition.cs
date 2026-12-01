@@ -19,7 +19,7 @@ public class CollectionDefinition<TKey, TRecord> : CollectionDefinition<TKey, TR
     [SetsRequiredMembers]
     public CollectionDefinition()
         : base(
-            new RecordCodec<TKey, TRecord>(new RecordSchemaBuilder().WithoutVersioning<TRecord>()),
+            RecordSchema.WithoutVersioning<TRecord>(),
             (JsonTypeInfo<TKey>)IndexJsonOptions.Reflection.GetTypeInfo(typeof(TKey)),
             IndexDtoJsonContext.Default.NoProjection)
     {
@@ -27,8 +27,8 @@ public class CollectionDefinition<TKey, TRecord> : CollectionDefinition<TKey, TR
     }
 
     [SetsRequiredMembers]
-    public CollectionDefinition(IRecordCodec<TKey, TRecord> codec, JsonTypeInfo<TKey> keyTypeInfo)
-        : base(codec, keyTypeInfo, IndexDtoJsonContext.Default.NoProjection)
+    public CollectionDefinition(RecordSchema<TRecord> schema, JsonTypeInfo<TKey> keyTypeInfo)
+        : base(schema, keyTypeInfo, IndexDtoJsonContext.Default.NoProjection)
     {
         Projection = static _ => default;
     }

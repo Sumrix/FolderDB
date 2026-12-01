@@ -21,6 +21,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
     CollectionContext<TKey, TRecord, TProjection> context,
     IFileStore fileStore,
     RecordStore<TKey, TRecord> recordStore,
+    IndexedRecordWriter<TKey, TRecord, TProjection> writer,
     CollectionIndex<TKey, TRecord, TProjection> index,
     ILogger<FileReconciler<TKey, TRecord, TProjection>> logger)
     where TKey : notnull
@@ -30,14 +31,15 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         new(context.KeyEqualityComparer);
 
     private readonly FileUpdateDecisionMaker<TKey, TRecord, TProjection>? _fileUpdateDecisionMaker =
-        context.RecordCodec.CurrentSchemaVersion is { } currentSchemaVersion
+        context.Schema.CurrentSchemaVersion is { } currentSchemaVersion
             ? new(currentSchemaVersion)
             : null;
 
-    private static readonly IndexDecisionExecutor<TKey, TRecord, TProjection> _indexDecisionExecutor = new();
+    private readonly IndexDecisionExecutor<TKey, TRecord, TProjection> _indexDecisionExecutor =
+        new(recordStore);
 
     private readonly FileUpdateDecisionExecutor<TKey, TRecord, TProjection> _fileUpdateDecisionExecutor =
-        new(recordStore);
+        new(writer);
 
     private static readonly RetryDecisionMaker _retryDecisionMaker = new();
 
@@ -77,7 +79,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         string path,
         SharedIndexScope<TKey, TRecord, TProjection> sharedIndexScope,
         RecordScope<TKey, TRecord, TProjection> heldScope,
-        FileReadResult<RecordDecodeResult<TRecord>> readResult,
+        FileReadResult<RecordReadResult<TRecord>> readResult,
         CancellationToken cancellationToken = default)
     {
         using var _ = logger.BeginMethodScope();
@@ -155,7 +157,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         string path,
         SharedIndexScope<TKey, TRecord, TProjection> sharedIndexScope,
         RecordScope<TKey, TRecord, TProjection> heldScope,
-        FileReadResult<RecordDecodeResult<TRecord>> readResult,
+        FileReadResult<RecordReadResult<TRecord>> readResult,
         CancellationToken cancellationToken = default)
     {
         var fileName = Path.GetFileName(path);
@@ -221,6 +223,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             fileName,
             pass.Fingerprint,
             pass.ReadResult,
+            pass.IndexedState,
             indexedIdScope);
 
         // Execute the disk id part of the index reconciliation decision and the FileUpdateIntent
@@ -238,6 +241,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             fileName,
             pass.Fingerprint,
             pass.ReadResult,
+            pass.IndexedState,
             diskIdScope);
         if (diskIdResult == IndexDecisionExecutionResult.IdLockMismatch)
         {
@@ -263,38 +267,38 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             return new(pass, RetryDecision.RetryWithMinBackoff, fileUpdateDecision);
         }
 
-        var writeError = await _fileUpdateDecisionExecutor.ExecuteAsync(
+        var writeResult = await _fileUpdateDecisionExecutor.ExecuteAsync(
             fileUpdateDecision,
-            path,
-            fileName,
             pass.ReadResult,
             diskIdScope,
             cancellationToken);
 
-        if (writeError is null)
+        if (writeResult.IsSuccess)
         {
             logger.LogDebug(
-                "File updated: file=\"{File}\" sourceSchemaVersion={SourceSchemaVersion} targetSchemaVersion={TargetSchemaVersion}",
+                "File updated: file=\"{File}\" newFile=\"{NewFile}\" sourceSchemaVersion={SourceSchemaVersion} targetSchemaVersion={TargetSchemaVersion}",
                 fileName,
+                writeResult.FileName,
                 pass.ReadResult.Value.SourceSchemaVersion,
                 pass.ReadResult.Value.TargetSchemaVersion);
         }
         else
         {
             logger.LogWarning(
-                "File update failed: file=\"{File}\" errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
+                "File update failed: file=\"{File}\" newFile=\"{NewFile}\" errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
                 fileName,
-                writeError.Reason,
-                writeError.Persistence);
+                writeResult.FileName,
+                writeResult.Error.Reason,
+                writeResult.Error.Persistence);
         }
 
-        return CreateOutcome(pass, fileUpdate: fileUpdateDecision, writeError: writeError);
+        return CreateOutcome(pass, fileUpdate: fileUpdateDecision, writeError: writeResult.Error);
     }
 
     private async Task<DecisionPass> DecideAsync(
         string path,
         SharedIndexScope<TKey, TRecord, TProjection> sharedIndexScope,
-        FileReadResult<RecordDecodeResult<TRecord>>? readCache,
+        FileReadResult<RecordReadResult<TRecord>>? readCache,
         CancellationToken cancellationToken)
     {
         var fileName = Path.GetFileName(path);
@@ -303,7 +307,12 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
 
         LogObservedState(fingerprint, indexedState, fileName);
 
-        var indexDecision = _indexDecisionMaker.MakePreReadDecision(fingerprint, indexedState);
+        var validFormat = indexedState is not null &&
+                          string.Equals(
+                              Path.GetExtension(fileName),
+                              recordStore.GetExpectedFileExtension(indexedState.SchemaVersion),
+                              StringComparison.OrdinalIgnoreCase);
+        var indexDecision = _indexDecisionMaker.MakePreReadDecision(fingerprint, indexedState, validFormat);
         var fileUpdateIntent = _fileUpdateDecisionMaker?.MakePreReadIntent(fileName, fingerprint, indexedState);
 
         if (!indexDecision.RequiresRead && fileUpdateIntent != FileUpdateIntent.ReadFile)
@@ -319,9 +328,9 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         return new(indexDecision, fileUpdateIntent, readResult.Fingerprint, readResult, indexedState);
     }
 
-    private async Task<FileReadResult<RecordDecodeResult<TRecord>>> ReadFile(
+    private async Task<FileReadResult<RecordReadResult<TRecord>>> ReadFile(
         string path,
-        FileReadResult<RecordDecodeResult<TRecord>>? readCache,
+        FileReadResult<RecordReadResult<TRecord>>? readCache,
         FileFingerprint fingerprint,
         string fileName,
         CancellationToken cancellationToken)
@@ -355,7 +364,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             indexedState?.ErrorInfo?.Reason);
     }
 
-    private void LogReadResult(FileReadResult<RecordDecodeResult<TRecord>> readResult, string fileName)
+    private void LogReadResult(FileReadResult<RecordReadResult<TRecord>> readResult, string fileName)
     {
         logger.LogTrace(
             "File read: file=\"{File}\" fingerprint=\"{Fingerprint}\" diskId={DiskId} sourceSchemaVersion={SourceSchemaVersion} targetSchemaVersion={TargetSchemaVersion} errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
@@ -420,7 +429,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         FileReconciliationDecision IndexDecision,
         FileUpdateIntent? FileUpdateIntent,
         FileFingerprint Fingerprint,
-        FileReadResult<RecordDecodeResult<TRecord>> ReadResult,
+        FileReadResult<RecordReadResult<TRecord>> ReadResult,
         IReadOnlyFileIndexState<TKey, TProjection>? IndexedState)
     {
         public Option<TKey> IndexedId { get; } = IndexedState is not null

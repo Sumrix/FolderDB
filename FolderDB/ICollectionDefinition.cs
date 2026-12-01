@@ -30,20 +30,8 @@ public interface ICollectionDefinition
     /// <returns>The record type.</returns>
     Type RecordType { get; }
 
-    /// <summary>
-    /// Asynchronously creates and starts the engine that runs the collection.
-    /// </summary>
-    /// <param name="collectionPath">The directory that holds the collection.</param>
-    /// <param name="indexFilePath">The file the collection index is persisted to.</param>
-    /// <param name="storeContext">
-    /// The values and services of the store that the collection is started in.
-    /// </param>
-    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>
-    /// A task that returns the asynchronous start operation, which wraps the started engine.
-    /// </returns>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    Task<ICollectionEngine> StartEngineAsync(
+    internal Task<ICollectionEngine> StartEngineAsync(
         string collectionPath,
         string indexFilePath,
         StoreContext storeContext,

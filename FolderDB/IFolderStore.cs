@@ -27,7 +27,7 @@ public interface IFolderStore : IAsyncDisposable
     /// the next open, where records missing from the index cache are read from disk again.
     /// </remarks>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>A task that returns the asynchronous flush operation.</returns>
+    /// <returns>A task that represents the asynchronous flush operation.</returns>
     /// <exception cref="ObjectDisposedException">The store has been disposed.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     Task FlushIndexAsync(CancellationToken cancellationToken = default);

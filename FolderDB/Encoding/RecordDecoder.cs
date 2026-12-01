@@ -1,35 +1,27 @@
 using System;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
 using FolderDB.Infrastructure.Exceptions;
 
 namespace FolderDB.Encoding;
 
-public class RecordDecoder<TFrom, TCurrent>(
+internal class RecordDecoder<TFrom, TCurrent>(
     IRecordUpgrader<TFrom, TCurrent> upgrader,
-    JsonTypeInfo<TFrom> typeInfo)
+    IRecordFormat<TFrom>? format)
     : IRecordDecoder<TCurrent>
 {
+    public Type? CodecType => format?.CodecType;
+
     /// <exception cref="RecordConversionException">
-    /// <typeparamref name="TFrom"/> is not compatible with the JSON.
-    ///
-    /// -or-
-    ///
-    /// There is no compatible <see cref="JsonConverter"/> for <typeparamref name="TFrom"/> or its
-    /// serializable members.
+    /// <paramref name="document"/> cannot be read as <typeparamref name="TFrom"/>.
     ///
     /// -or-
     ///
     /// The upgrade to <typeparamref name="TCurrent"/> failed.
     /// </exception>
-    public TCurrent Decode(JsonDocument document)
+    public TCurrent Decode(IRecordDocument document)
     {
         try
         {
-            var record = document.Deserialize(typeInfo)
-                ?? throw new RecordConversionException($"Failed to deserialize JSON to {typeof(TFrom).Name}");
-
+            var record = document.ReadRecord(format);
             return upgrader.Upgrade(record);
         }
         catch (RecordConversionException)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using FolderDB.Encoding;
 using FolderDB.FileStorage;
 using FolderDB.Infrastructure.Helpers;
 using FolderDB.Infrastructure.Logging;
@@ -60,7 +61,7 @@ internal sealed class StoreFactory
     /// Also exceptions from:
     /// <see cref="Path.GetFullPath(string)"/>,
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, string, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
     public static async Task<FolderStore> OpenStoreAsync(
@@ -172,7 +173,7 @@ internal sealed class StoreFactory
     /// Also exceptions from:
     /// <see cref="Path.GetFullPath(string)"/>,
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, string, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
     public static async Task<FolderIndexedRecordCollection<TKey, TRecord, TProjection>> OpenCollectionAsync<TKey, TRecord, TProjection>(
@@ -267,7 +268,7 @@ internal sealed class StoreFactory
     /// <remarks>
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, string, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
     private async Task<ICollectionEngine> StartEngineAsync(
@@ -295,7 +296,7 @@ internal sealed class StoreFactory
     /// <remarks>
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, string, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
     private Task<CollectionEngine<TKey, TRecord, TProjection>> StartEngineAsync<TKey, TRecord, TProjection>(
@@ -325,7 +326,8 @@ internal sealed class StoreFactory
             RetryScheduler = new TimeBucketQueueManager(options.ReconciliationRetryDelays, loggerFactory),
             ReadRetryDelays = options.OperationRetryDelays.Read,
             WriteRetryDelays = options.OperationRetryDelays.Write,
-            IndexAutoSaveInterval = options.IndexAutoSaveInterval
+            IndexAutoSaveInterval = options.IndexAutoSaveInterval,
+            Codecs = new RecordCodecRegistry(options.Codecs)
         };
     }
 

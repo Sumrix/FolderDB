@@ -19,9 +19,7 @@ namespace FolderDB.Tests;
 public class StoreOperationProcessorTests
 {
     private static CollectionDefinition<string, TestRecord, string> CreateDefinition() => new(
-        new RecordCodec<string, TestRecord>(new RecordSchemaBuilder()
-            .StartWith(1, TestsJsonContext.Default.TestRecord)
-            .Build()),
+        RecordSchema.StartWith(1, JsonCodec.CreateFormat(TestsJsonContext.Default.TestRecord)).Build(),
         TestsJsonContext.Default.String,
         TestsJsonContext.Default.String)
     {
@@ -45,7 +43,7 @@ public class StoreOperationProcessorTests
     public async Task TryGetAsync_WhenDecodeFails_ReturnsInvalidRecordAndMarksFileInvalid()
     {
         await using var harness = await Harness.CreateAsync();
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
 
         var fileName = await harness.GetCurrentFileNameAsync("id-1");
         await File.WriteAllTextAsync(Path.Combine(harness.CollectionPath, fileName), "{ invalid json", TestContext.Current.CancellationToken);
@@ -63,7 +61,7 @@ public class StoreOperationProcessorTests
     public async Task GetAsync_WhenDecodeFails_ThrowsFileOperationExceptionKeepingOriginalCause()
     {
         await using var harness = await Harness.CreateAsync();
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
 
         var fileName = await harness.GetCurrentFileNameAsync("id-1");
         await File.WriteAllTextAsync(Path.Combine(harness.CollectionPath, fileName), "{ invalid json", TestContext.Current.CancellationToken);
@@ -79,7 +77,7 @@ public class StoreOperationProcessorTests
     public async Task TryGetAsync_WhenReadFailsWithTransientIo_ReturnsFileAccessFailedAndMarksFileUnavailable()
     {
         await using var harness = await Harness.CreateAsync();
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
         var fileName = await harness.GetCurrentFileNameAsync("id-1");
 
         harness.FileStore.ReadExceptionFactory = _ => CreateTransientIOException();
@@ -98,7 +96,7 @@ public class StoreOperationProcessorTests
     public async Task GetAsync_WhenTransientReadFailsOnce_RetriesAndReturnsRecord()
     {
         await using var harness = await Harness.CreateAsync();
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
 
         var attempts = 0;
         harness.FileStore.ReadExceptionFactory = _ => ++attempts == 1
@@ -107,7 +105,7 @@ public class StoreOperationProcessorTests
 
         var result = await harness.Processor.GetAsync("id-1", TestContext.Current.CancellationToken);
 
-        Assert.Equal(new TestRecord("id-1", 1, "value"), result);
+        Assert.Equal(new TestRecord("id-1", "value"), result);
         Assert.Equal(2, attempts);
     }
 
@@ -115,7 +113,7 @@ public class StoreOperationProcessorTests
     public async Task TryGetAsync_WhenFileDisappears_ReturnsSuccessNullAndRemovesFileFromIndex()
     {
         await using var harness = await Harness.CreateAsync();
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
 
         var fileName = await harness.GetCurrentFileNameAsync("id-1");
         File.Delete(Path.Combine(harness.CollectionPath, fileName));
@@ -133,7 +131,7 @@ public class StoreOperationProcessorTests
     public async Task UpsertAsync_WhenKnownFileWasMarkedInvalid_WritesSameFileAndRestoresCommittedState()
     {
         await using var harness = await Harness.CreateAsync();
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
 
         var fileName = await harness.GetCurrentFileNameAsync("id-1");
         var filePath = Path.Combine(harness.CollectionPath, fileName);
@@ -141,10 +139,10 @@ public class StoreOperationProcessorTests
         var getResult = await harness.Processor.TryGetAsync("id-1", TestContext.Current.CancellationToken);
         Assert.Equal(FileErrorReason.Invalid, getResult.ErrorReason);
 
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "restored"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "restored"), TestContext.Current.CancellationToken);
 
         Assert.Equal(fileName, await harness.GetCurrentFileNameAsync("id-1"));
-        Assert.Equal(new TestRecord("id-1", 1, "restored"), await harness.Processor.GetAsync("id-1", TestContext.Current.CancellationToken));
+        Assert.Equal(new TestRecord("id-1", "restored"), await harness.Processor.GetAsync("id-1", TestContext.Current.CancellationToken));
         await harness.AssertHasSingleRecordAsync("id-1");
     }
 
@@ -152,7 +150,7 @@ public class StoreOperationProcessorTests
     public async Task TryGetAsync_WhenErrorInfoFileBecomesReadableAgain_ReturnsRecordAndRestoresCommittedState()
     {
         await using var harness = await Harness.CreateAsync();
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
 
         var fileName = await harness.GetCurrentFileNameAsync("id-1");
         var filePath = Path.Combine(harness.CollectionPath, fileName);
@@ -160,10 +158,8 @@ public class StoreOperationProcessorTests
         var invalidResult = await harness.Processor.TryGetAsync("id-1", TestContext.Current.CancellationToken);
         Assert.Equal(FileErrorReason.Invalid, invalidResult.ErrorReason);
 
-        var restored = new TestRecord("id-1", 1, "restored");
-        await File.WriteAllTextAsync(
-            filePath,
-            JsonSerializer.Serialize(restored, TestsJsonContext.Default.TestRecord), TestContext.Current.CancellationToken);
+        var restored = new TestRecord("id-1", "restored");
+        await TestFiles.WriteAsync(filePath, restored, schemaVersion: 1);
 
         var result = await harness.Processor.TryGetAsync("id-1", TestContext.Current.CancellationToken);
         OperationResult operationResult = result;
@@ -179,12 +175,12 @@ public class StoreOperationProcessorTests
     public async Task GetAsync_WhenFileIdChanged_RemovesFileFromRequestedIdIndex()
     {
         await using var harness = await Harness.CreateAsync();
-        await harness.Processor.UpsertAsync(new TestRecord("id-old", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-old", "value"), TestContext.Current.CancellationToken);
 
         var fileName = await harness.GetCurrentFileNameAsync("id-old");
         var filePath = Path.Combine(harness.CollectionPath, fileName);
-        var changedRecord = new TestRecord("id-new", 1, "value-2");
-        await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(changedRecord, TestsJsonContext.Default.TestRecord), TestContext.Current.CancellationToken);
+        var changedRecord = new TestRecord("id-new", "value-2");
+        await TestFiles.WriteAsync(filePath, changedRecord, schemaVersion: 1);
 
         var result = await harness.Processor.TryGetAsync("id-old", TestContext.Current.CancellationToken);
 
@@ -202,7 +198,7 @@ public class StoreOperationProcessorTests
         harness.FileStore.WriteExceptionFactory = _ => new IOException("write failure");
 
         var exception = await Assert.ThrowsAsync<FileOperationException>(
-            () => harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken));
+            () => harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken));
 
         Assert.Equal(FileErrorReason.Unavailable, exception.Reason);
         Assert.IsType<IOException>(exception.InnerException);
@@ -216,7 +212,7 @@ public class StoreOperationProcessorTests
         await using var harness = await Harness.CreateAsync();
         harness.FileStore.WriteExceptionFactory = _ => new IOException("write failure");
 
-        var result = await harness.Processor.TryUpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        var result = await harness.Processor.TryUpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
 
         Assert.Equal(FileErrorReason.Unavailable, result.ErrorReason);
         Assert.NotNull(result.FileName);
@@ -232,7 +228,7 @@ public class StoreOperationProcessorTests
         await using var harness = await Harness.CreateAsync(definition);
 
         var ex = await Assert.ThrowsAsync<FileNameGenerationException>(
-            () => harness.Processor.TryUpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken));
+            () => harness.Processor.TryUpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken));
 
         Assert.IsType<NotSupportedException>(ex.InnerException);
         await harness.AssertIndexEmptyAsync();
@@ -259,7 +255,7 @@ public class StoreOperationProcessorTests
         for (var i = 1; i <= 8; i++)
         {
             var result = await harness.Processor.TryUpsertAsync(
-                new TestRecord($"id-{i}", 1, "value"),
+                new TestRecord($"id-{i}", "value"),
                 TestContext.Current.CancellationToken);
 
             Assert.True(result.IsSuccess);
@@ -283,12 +279,12 @@ public class StoreOperationProcessorTests
         await using var harness = await Harness.CreateAsync(definition);
 
         var first = await harness.Processor.TryUpsertAsync(
-            new TestRecord("id-1", 1, "value"),
+            new TestRecord("id-1", "value"),
             TestContext.Current.CancellationToken);
         Assert.True(first.IsSuccess);
 
         await Assert.ThrowsAsync<FileNameGenerationException>(
-            () => harness.Processor.TryUpsertAsync(new TestRecord("id-2", 1, "value"), TestContext.Current.CancellationToken));
+            () => harness.Processor.TryUpsertAsync(new TestRecord("id-2", "value"), TestContext.Current.CancellationToken));
 
         await harness.AssertHasSingleRecordAsync("id-1");
 
@@ -311,7 +307,7 @@ public class StoreOperationProcessorTests
             ? CreateTransientIOException()
             : null;
 
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
 
         Assert.Equal(2, attempts);
         await harness.AssertHasSingleRecordAsync("id-1");
@@ -323,7 +319,7 @@ public class StoreOperationProcessorTests
         await using var harness = await Harness.CreateAsync();
         Directory.Delete(harness.CollectionPath, recursive: true);
 
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
 
         Assert.True(Directory.Exists(harness.CollectionPath));
         var fileName = await harness.GetCurrentFileNameAsync("id-1");
@@ -335,20 +331,18 @@ public class StoreOperationProcessorTests
     public async Task DeleteAsync_WhenRecordHasMultipleFiles_DeletesAllFilesAndCleansIndex()
     {
         await using var harness = await Harness.CreateAsync();
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "base"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "base"), TestContext.Current.CancellationToken);
 
         var primaryFileName = await harness.GetCurrentFileNameAsync("id-1");
         var extraFileName = "id-1-extra.json";
         var extraPath = Path.Combine(harness.CollectionPath, extraFileName);
-        await File.WriteAllTextAsync(
-            extraPath,
-            JsonSerializer.Serialize(new TestRecord("id-1", 1, "extra"), TestsJsonContext.Default.TestRecord), TestContext.Current.CancellationToken);
+        await TestFiles.WriteAsync(extraPath, new TestRecord("id-1", "extra"), schemaVersion: 1);
 
         using (var scope = await harness.Index.EnterSharedScopeAsync(TestContext.Current.CancellationToken))
         using (var recordScope = await scope.LockRecordAsync("id-1", TestContext.Current.CancellationToken))
         {
             var fp = new FileStore().GetFileFingerprint(extraPath);
-            var upsertResult = recordScope.Upsert(extraFileName, fp, 1, new TestRecord("id-1", 1, "extra"));
+            var upsertResult = recordScope.Upsert(extraFileName, fp, 1, new TestRecord("id-1", "extra"));
             Assert.NotEqual(IndexOperationResult.BlockedByAnotherId, upsertResult);
         }
 
@@ -363,7 +357,7 @@ public class StoreOperationProcessorTests
     public async Task DeleteAsync_WhenTransientDeleteFailsOnce_RetriesAndDeletesRecord()
     {
         await using var harness = await Harness.CreateAsync();
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
 
         var attempts = 0;
         harness.FileStore.DeleteExceptionFactory = _ => ++attempts == 1
@@ -380,7 +374,7 @@ public class StoreOperationProcessorTests
     public async Task TryDeleteAsync_WhenDeleteFails_ReturnsFileAccessFailedAndKeepsRecordInIndex()
     {
         await using var harness = await Harness.CreateAsync();
-        await harness.Processor.UpsertAsync(new TestRecord("id-1", 1, "value"), TestContext.Current.CancellationToken);
+        await harness.Processor.UpsertAsync(new TestRecord("id-1", "value"), TestContext.Current.CancellationToken);
         harness.FileStore.DeleteExceptionFactory = _ => new IOException("delete failure");
 
         var result = await harness.Processor.TryDeleteAsync("id-1", TestContext.Current.CancellationToken);
@@ -434,7 +428,6 @@ public class StoreOperationProcessorTests
             var indexPath = Path.Combine(rootPath, "index-state.json");
             Directory.CreateDirectory(collectionPath);
             var context = CollectionEngine<string, TestRecord, string>.CreateCollectionContext(nameof(TestRecord), definition);
-            var recordCodec = context.RecordCodec;
             var persistence = TestCollectionContext.CreateJsonIndexPersistence(
                 context.KeyTypeInfo,
                 context.ProjectionTypeInfo,
@@ -449,16 +442,18 @@ public class StoreOperationProcessorTests
 
             var fileStore = new DelegatingFileStore(new FileStore());
             var reconcileRequests = new List<(string Path, bool MinBackoff)>();
-            var store = new RecordStore<string, TestRecord>(
-                recordCodec,
+            var store = TestCollectionContext.CreateRecordStore<string, TestRecord>(
+                context.Schema,
                 new RetryFileStore(
                     fileStore,
                     readDelays: [TimeSpan.Zero],
                     writeDelays: [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero]));
+            var writer = TestCollectionContext.CreateWriter(collectionPath, context, store);
             var fileReconciler = new FileReconciler<string, TestRecord, string>(
                 context,
                 fileStore,
                 store,
+                writer,
                 index,
                 NullLogger<FileReconciler<string, TestRecord, string>>.Instance);
             var processor = new StoreOperationProcessor<string, TestRecord, string>(
@@ -466,6 +461,7 @@ public class StoreOperationProcessorTests
                 context,
                 index,
                 store,
+                writer,
                 fileReconciler,
                 (path, minBackoff) => reconcileRequests.Add((path, minBackoff)),
                 logger: null);

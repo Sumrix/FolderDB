@@ -1,12 +1,14 @@
-using System.Text.Json;
+using System;
 using FolderDB.Infrastructure.Exceptions;
 
 namespace FolderDB.Encoding;
 
-public interface IRecordDecoder<out TRecord>
+internal interface IRecordDecoder<out TRecord>
 {
+    Type? CodecType { get; }
+
     /// <exception cref="RecordConversionException">
     /// <paramref name="document"/> cannot be converted to <typeparamref name="TRecord"/>.
     /// </exception>
-    TRecord Decode(JsonDocument document);
+    TRecord Decode(IRecordDocument document);
 }

@@ -19,7 +19,8 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
 
     public FileReconciliationDecision MakePreReadDecision(
         FileFingerprint fileFingerprint,
-        IReadOnlyFileIndexState<TKey, TProjection>? indexedState)
+        IReadOnlyFileIndexState<TKey, TProjection>? indexedState,
+        bool validFormat)
     {
         if (!fileFingerprint.Exists)
         {
@@ -35,12 +36,14 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
 
         return indexedState.ErrorInfo is null &&
                indexedState.Fingerprint == fileFingerprint
-            ? FileReconciliationDecision.Skip
+            ? validFormat
+                ? FileReconciliationDecision.Skip
+                : FileReconciliationDecision.UpsertFormatError
             : FileReconciliationDecision.ReadFile;
     }
 
     public FileReconciliationDecision MakePostReadDecision(
-        FileReadResult<RecordDecodeResult<TRecord>> readResult,
+        FileReadResult<RecordReadResult<TRecord>> readResult,
         IReadOnlyFileIndexState<TKey, TProjection>? indexedState)
     {
         if (!readResult.Fingerprint.Exists)
@@ -61,14 +64,14 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
         {
             if (indexedState.ErrorInfo is null)
             {
-                return FileReconciliationDecision.UpsertError;
+                return FileReconciliationDecision.UpsertReadError;
             }
 
             var fileError = readResult.Error.ToErrorInfo();
             return indexedState.Fingerprint == readResult.Fingerprint &&
                    indexedState.ErrorInfo == fileError
                 ? FileReconciliationDecision.Skip
-                : FileReconciliationDecision.UpsertError;
+                : FileReconciliationDecision.UpsertReadError;
         }
 
         var fileId = readResult.Value.Record.Id;

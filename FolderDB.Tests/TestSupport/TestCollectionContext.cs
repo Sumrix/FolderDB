@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization.Metadata;
 using FolderDB.Encoding;
+using FolderDB.FileStorage;
 using FolderDB.Indexing.Persistence;
 using FolderDB.Runtime;
 using Microsoft.Extensions.Logging;
@@ -11,12 +12,14 @@ namespace FolderDB.Tests.TestSupport;
 
 internal static class TestCollectionContext
 {
+    public static RecordCodecRegistry Codecs { get; } = new([new JsonCodec()]);
+
     public static CollectionContext<TKey, TRecord, TProjection> Create<TKey, TRecord, TProjection>(
         Func<TRecord, TProjection> createProjection,
         Func<TRecord, IEnumerable<string>> generateFileNames,
         IEqualityComparer<TKey> keyEqualityComparer,
         IComparer<TKey> keyComparer,
-        IRecordCodec<TKey, TRecord> codec,
+        RecordSchema<TRecord> schema,
         JsonTypeInfo<TKey> keyTypeInfo,
         JsonTypeInfo<TProjection> projectionTypeInfo)
         where TRecord : class, IRecord<TKey>
@@ -29,10 +32,32 @@ internal static class TestCollectionContext
             KeyEqualityComparer = keyEqualityComparer,
             FileNameGenerator = generateFileNames,
             CreateProjection = createProjection,
-            RecordCodec = codec,
+            Schema = schema,
             KeyTypeInfo = keyTypeInfo,
             ProjectionTypeInfo = projectionTypeInfo,
         };
+    }
+
+    public static RecordStore<TKey, TRecord> CreateRecordStore<TKey, TRecord>(
+        RecordSchema<TRecord> schema,
+        IFileStore fileStore,
+        RecordCodecRegistry? codecs = null)
+    {
+        return new RecordStore<TKey, TRecord>(schema, codecs ?? Codecs, fileStore);
+    }
+
+    public static IndexedRecordWriter<TKey, TRecord, TProjection> CreateWriter<TKey, TRecord, TProjection>(
+        string collectionPath,
+        CollectionContext<TKey, TRecord, TProjection> context,
+        RecordStore<TKey, TRecord> store)
+        where TRecord : class, IRecord<TKey>
+        where TKey : notnull
+    {
+        return new IndexedRecordWriter<TKey, TRecord, TProjection>(
+            collectionPath,
+            context,
+            store,
+            NullLogger<IndexedRecordWriter<TKey, TRecord, TProjection>>.Instance);
     }
 
     public static ICollectionIndexPersistence<TKey, TProjection> CreateJsonIndexPersistence<TKey, TProjection>(

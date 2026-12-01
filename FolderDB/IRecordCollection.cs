@@ -40,7 +40,7 @@ public interface IRecordCollection<in TKey, TRecord>
     /// </summary>
     /// <param name="record">The record to store.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>A task that returns the asynchronous upsert operation.</returns>
+    /// <returns>A task that represents the asynchronous upsert operation.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="record"/> is <see langword="null"/>.
     ///
@@ -80,7 +80,7 @@ public interface IRecordCollection<in TKey, TRecord>
     /// </summary>
     /// <param name="id">The id of the record to delete.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>A task that returns the asynchronous delete operation.</returns>
+    /// <returns>A task that represents the asynchronous delete operation.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
     /// <exception cref="FileOperationException">The record file could not be deleted.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>

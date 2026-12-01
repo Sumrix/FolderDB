@@ -1,85 +1,79 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 
 namespace FolderDB.Encoding;
 
 internal sealed class RecordSchemaBuilderStep<TFrom, TCurrent>
     : IRecordDecoderRegistryContributor<TCurrent>, IRecordSchemaBuilder<TCurrent>
-    where TFrom : class, IVersionedRecord
-    where TCurrent : class, IVersionedRecord
+    where TFrom : class
+    where TCurrent : class
 {
     private readonly Func<TFrom, TCurrent>? _upgradeFunction;
     private readonly IRecordDecoderRegistryContributor<TFrom>? _previousNode;
-    private readonly JsonTypeInfo<TCurrent> _nextTypeInfo;
-    private readonly int _nextVersion;
+    private readonly IRecordFormat<TCurrent>? _format;
+    private readonly int _version;
 
     internal RecordSchemaBuilderStep(
-        int currentVersion,
+        int version,
         Func<TFrom, TCurrent>? upgradeFunction,
         IRecordDecoderRegistryContributor<TFrom>? previousNode,
-        JsonTypeInfo<TCurrent> currentTypeInfo)
+        IRecordFormat<TCurrent>? format)
     {
-        _nextVersion = currentVersion;
-        _nextTypeInfo = currentTypeInfo;
+        _version = version;
+        _format = format;
         _upgradeFunction = upgradeFunction;
         _previousNode = previousNode;
     }
 
-    [RequiresUnreferencedCode("Uses reflection-based resolver via populateMissingResolver.")]
-    [RequiresDynamicCode("May require runtime code generation for reflection-based serialization.")]
-    public IRecordSchemaBuilder<TTo> UpgradeTo<TTo>(
-        int toVersion,
-        Func<TCurrent, TTo> upgrade,
-        JsonSerializerOptions? options = null)
-        where TTo : class, IVersionedRecord
+    [RequiresUnreferencedCode(RecordSchema.ReflectionMessage)]
+    [RequiresDynamicCode(RecordSchema.ReflectionMessage)]
+    public IRecordSchemaBuilder<TNext> UpgradeTo<TNext>(
+        int version,
+        Func<TCurrent, TNext> upgrade)
+        where TNext : class
     {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(toVersion, _nextVersion);
-        ArgumentNullException.ThrowIfNull(upgrade);
-
-        options ??= JsonSerializerOptions.Default;
-        options.MakeReadOnly(populateMissingResolver: true);
-        var toTypeInfo = (JsonTypeInfo<TTo>)options.GetTypeInfo(typeof(TTo));
-
-        return new RecordSchemaBuilderStep<TCurrent, TTo>(toVersion, upgrade, this, toTypeInfo);
+        return CreateNext(version, upgrade, null);
     }
 
-    public IRecordSchemaBuilder<TTo> UpgradeTo<TTo>(
-        int toVersion,
-        Func<TCurrent, TTo> upgrade,
-        JsonTypeInfo<TTo> toTypeInfo)
-        where TTo : class, IVersionedRecord
+    public IRecordSchemaBuilder<TNext> UpgradeTo<TNext>(
+        int version,
+        Func<TCurrent, TNext> upgrade,
+        IRecordFormat<TNext> format)
+        where TNext : class
     {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(toVersion, _nextVersion);
-        ArgumentNullException.ThrowIfNull(upgrade);
-        ArgumentNullException.ThrowIfNull(toTypeInfo);
+        ArgumentNullException.ThrowIfNull(format);
+        return CreateNext(version, upgrade, format);
+    }
 
-        return new RecordSchemaBuilderStep<TCurrent, TTo>(toVersion, upgrade, this, toTypeInfo);
+    private RecordSchemaBuilderStep<TCurrent, TNext> CreateNext<TNext>(
+        int version,
+        Func<TCurrent, TNext> upgrade,
+        IRecordFormat<TNext>? format)
+        where TNext : class
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(version, _version);
+        ArgumentNullException.ThrowIfNull(upgrade);
+
+        return new RecordSchemaBuilderStep<TCurrent, TNext>(version, upgrade, this, format);
     }
 
     public RecordSchema<TCurrent> Build()
     {
-        var terminalUpgrader = new IdentityUpgrader<TCurrent>();
         var decoders = new Dictionary<int, IRecordDecoder<TCurrent>>();
+        ((IRecordDecoderRegistryContributor<TCurrent>)this).ContributeTo(decoders, new IdentityUpgrader<TCurrent>());
 
-        ((IRecordDecoderRegistryContributor<TCurrent>)this).ContributeTo(decoders, terminalUpgrader);
-
-        return new RecordSchema<TCurrent>(
-            new RegistryRecordDecoder<TCurrent>(decoders),
-            _nextTypeInfo,
-            _nextVersion);
+        return new RecordSchema<TCurrent>(decoders, _version, _format);
     }
 
     void IRecordDecoderRegistryContributor<TCurrent>.ContributeTo<TTarget>(
         Dictionary<int, IRecordDecoder<TTarget>> decoderRegistry,
         IRecordUpgrader<TCurrent, TTarget> nextUpgrader)
     {
-        var decoder = new RecordDecoder<TCurrent, TTarget>(nextUpgrader, _nextTypeInfo);
-        if (!decoderRegistry.TryAdd(_nextVersion, decoder))
+        var decoder = new RecordDecoder<TCurrent, TTarget>(nextUpgrader, _format);
+        if (!decoderRegistry.TryAdd(_version, decoder))
         {
-            throw new InvalidOperationException("A decoder for version " + _nextVersion + " has already been registered.");
+            throw new InvalidOperationException("A decoder for version " + _version + " has already been registered.");
         }
 
         if (_upgradeFunction == null || _previousNode == null)
@@ -87,7 +81,7 @@ internal sealed class RecordSchemaBuilderStep<TFrom, TCurrent>
             return;
         }
 
-        var chainedUpgrader = new ChainedUpgrader<TFrom, TCurrent, TTarget>(_upgradeFunction, nextUpgrader, _nextVersion);
+        var chainedUpgrader = new ChainedUpgrader<TFrom, TCurrent, TTarget>(_upgradeFunction, nextUpgrader, _version);
         _previousNode.ContributeTo(decoderRegistry, chainedUpgrader);
     }
 }

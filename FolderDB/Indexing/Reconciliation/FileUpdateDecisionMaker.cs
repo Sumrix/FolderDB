@@ -35,7 +35,7 @@ internal class FileUpdateDecisionMaker<TKey, TRecord, TProjection>(int currentSc
     }
 
     public FileUpdateIntent MakePostReadIntent(
-        FileReadResult<RecordDecodeResult<TRecord>> readResult)
+        FileReadResult<RecordReadResult<TRecord>> readResult)
     {
         return readResult.IsSuccess &&
                readResult.Value.SourceSchemaVersion != readResult.Value.TargetSchemaVersion

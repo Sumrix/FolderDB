@@ -12,7 +12,7 @@ public class DirectoryReconcilerTests
     public async Task RequestDirectoryReconcile_WhenCollectionDirectoryMissing_ClearsIndex()
     {
         await using var harness = await ReconcilerHarness.CreateAsync();
-        var filePath = await harness.WriteRecordAsync("alpha.json", new("id-1", 1, "value"));
+        var filePath = await harness.WriteRecordAsync("alpha.json", new("id-1", "value"));
         harness.RequestFileReconcile(filePath);
         await harness.RetryScheduler.RunAllAsync(TestContext.Current.CancellationToken);
         AssertNoRetry(harness);
@@ -32,8 +32,8 @@ public class DirectoryReconcilerTests
     public async Task RequestDirectoryReconcile_WhenIndexedFileDeleted_RemovesDeletedFileFromIndex()
     {
         await using var harness = await ReconcilerHarness.CreateAsync();
-        await harness.WriteRecordAsync("a.json", new("id-a", 1, "one"));
-        var bPath = await harness.WriteRecordAsync("b.json", new("id-b", 1, "two"));
+        await harness.WriteRecordAsync("a.json", new("id-a", "one"));
+        var bPath = await harness.WriteRecordAsync("b.json", new("id-b", "two"));
 
         harness.RequestDirectoryReconcile();
         await harness.RetryScheduler.RunAllAsync(TestContext.Current.CancellationToken);
@@ -57,8 +57,8 @@ public class DirectoryReconcilerTests
     public async Task RequestDirectoryReconcile_WhenDirectoryHasMixedFiles_BuildsIndexAndMigratesLegacy()
     {
         await using var harness = await ReconcilerHarness.CreateAsync();
-        await harness.WriteRecordAsync("a.json", new("id-a", 1, "one"));
-        var legacyPath = await harness.WriteLegacyRecordAsync("legacy.json", new("id-legacy", 0, "old"));
+        await harness.WriteRecordAsync("a.json", new("id-a", "one"));
+        var legacyPath = await harness.WriteLegacyRecordAsync("legacy.json", new("id-legacy", "old"));
         await File.WriteAllTextAsync(Path.Combine(harness.CollectionPath, "broken.json"), "{ not json", TestContext.Current.CancellationToken);
 
         harness.RequestDirectoryReconcile();
@@ -79,7 +79,7 @@ public class DirectoryReconcilerTests
 
         var persistedLegacy = await File.ReadAllTextAsync(legacyPath, TestContext.Current.CancellationToken);
         var persistedLegacyRecord = JsonSerializer.Deserialize(persistedLegacy, TestsJsonContext.Default.TestRecord);
-        Assert.Equal(new TestRecord("id-legacy", 1, "migrated-old"), persistedLegacyRecord);
+        Assert.Equal(new TestRecord("id-legacy", "migrated-old"), persistedLegacyRecord);
         Assert.DoesNotContain("LegacyValue", persistedLegacy, StringComparison.Ordinal);
     }
 
@@ -87,8 +87,8 @@ public class DirectoryReconcilerTests
     public async Task RequestDirectoryReconcile_WhenTwoFilesShareSameId_KeepsBothFilesAndSelectsLatestAsCurrent()
     {
         await using var harness = await ReconcilerHarness.CreateAsync();
-        var aPath = await harness.WriteRecordAsync("a.json", new("shared-id", 1, "one"));
-        var bPath = await harness.WriteRecordAsync("b.json", new("shared-id", 1, "two"));
+        var aPath = await harness.WriteRecordAsync("a.json", new("shared-id", "one"));
+        var bPath = await harness.WriteRecordAsync("b.json", new("shared-id", "two"));
         File.SetLastWriteTimeUtc(aPath, new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         File.SetLastWriteTimeUtc(bPath, new DateTime(2024, 1, 1, 0, 0, 1, DateTimeKind.Utc));
 

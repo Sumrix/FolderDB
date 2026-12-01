@@ -23,8 +23,7 @@ public class RecordScopedIndexEngineTests : IDisposable
             static record => [record.Id],
             StringComparer.Ordinal,
             StringComparer.Ordinal,
-            new RecordCodec<string, TestRecord>(
-                new RecordSchemaBuilder().StartWith(1, TestsJsonContext.Default.TestRecord).Build()),
+            RecordSchema.StartWith(1, JsonCodec.CreateFormat(TestsJsonContext.Default.TestRecord)).Build(),
             TestsJsonContext.Default.String,
             TestsJsonContext.Default.String);
     private static readonly ICollectionIndexPersistence<string, string> _stringPersistence =
@@ -39,8 +38,7 @@ public class RecordScopedIndexEngineTests : IDisposable
             static record => [record.Id],
             StringComparer.Ordinal,
             StringComparer.Ordinal,
-            new RecordCodec<string, TestRecord>(
-                new RecordSchemaBuilder().StartWith(1, TestsJsonContext.Default.TestRecord).Build()),
+            RecordSchema.StartWith(1, JsonCodec.CreateFormat(TestsJsonContext.Default.TestRecord)).Build(),
             TestsJsonContext.Default.String,
             TestsJsonContext.Default.NoProjection);
     private static readonly ICollectionIndexPersistence<string, NoProjection> _noProjectionPersistence =
@@ -84,7 +82,7 @@ public class RecordScopedIndexEngineTests : IDisposable
         await using var engine = await CreateNoProjectionEngineAsync();
         var fingerprint = new FileFingerprint(DateTime.UnixEpoch, 10, true);
 
-        engine.Upsert("id-1", "file-a.json", fingerprint, 1, new TestRecord("id-1", 1, "value")).Should().Be(IndexOperationResult.Applied);
+        engine.Upsert("id-1", "file-a.json", fingerprint, 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
 
         var expected = new IndexSnapshot(
             [new("id-1", "id-1", "file-a.json", [new("file-a.json", "id-1", FileIndexStatus.Committed, fingerprint)])],
@@ -101,11 +99,11 @@ public class RecordScopedIndexEngineTests : IDisposable
         var t1 = new DateTime(2025, 01, 01, 0, 0, 0, DateTimeKind.Utc);
         var t2 = new DateTime(2025, 01, 01, 0, 0, 1, DateTimeKind.Utc);
 
-        engine.Upsert("id-1", "b.json", new(t1, 1, true), 1, new TestRecord("id-1", 1, "value")).Should().Be(IndexOperationResult.Applied);
-        engine.Upsert("id-1", "c.json", new(t2, 1, true), 1, new TestRecord("id-1", 1, "value")).Should().Be(IndexOperationResult.Applied);
+        engine.Upsert("id-1", "b.json", new(t1, 1, true), 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
+        engine.Upsert("id-1", "c.json", new(t2, 1, true), 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
         engine.Records["id-1"].CurrentFileName.Should().Be("c.json");
 
-        engine.Upsert("id-1", "a.json", new(t2, 1, true), 1, new TestRecord("id-1", 1, "value")).Should().Be(IndexOperationResult.Applied);
+        engine.Upsert("id-1", "a.json", new(t2, 1, true), 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
         engine.Records["id-1"].CurrentFileName.Should().Be("a.json");
     }
 
@@ -121,7 +119,7 @@ public class RecordScopedIndexEngineTests : IDisposable
             FileErrorPersistence.Persistent,
             new InvalidDataException("broken"));
 
-        engine.Upsert("id-1", "committed.json", older, 1, new TestRecord("id-1", 1, "value")).Should().Be(IndexOperationResult.Applied);
+        engine.Upsert("id-1", "committed.json", older, 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
         engine.Upsert("id-1", "invalid.json", newer, errorInfo).Should().Be(IndexOperationResult.Applied);
 
         engine.Records["id-1"].CurrentFileName.Should().Be("committed.json");
@@ -136,8 +134,8 @@ public class RecordScopedIndexEngineTests : IDisposable
         await using var engine = await CreateNoProjectionEngineAsync();
         var fp = new FileFingerprint(DateTime.UnixEpoch, 1, true);
 
-        engine.Upsert("id-1", "shared.json", fp, 1, new TestRecord("id-1", 1, "value")).Should().Be(IndexOperationResult.Applied);
-        var result = engine.Upsert("id-2", "shared.json", fp, 1, new TestRecord("id-2", 1, "value"));
+        engine.Upsert("id-1", "shared.json", fp, 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
+        var result = engine.Upsert("id-2", "shared.json", fp, 1, new TestRecord("id-2", "value"));
         result.Should().Be(IndexOperationResult.BlockedByAnotherId);
         engine.Records.ContainsKey("id-2").Should().BeFalse();
     }
@@ -148,7 +146,7 @@ public class RecordScopedIndexEngineTests : IDisposable
         await using var engine = await CreateNoProjectionEngineAsync();
         var fp = new FileFingerprint(DateTime.UnixEpoch, 1, true);
 
-        engine.Upsert("id-1", "shared.json", fp, 1, new TestRecord("id-1", 1, "value")).Should().Be(IndexOperationResult.Applied);
+        engine.Upsert("id-1", "shared.json", fp, 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
 
         engine.DeleteFile("id-2", "shared.json").Should().Be(IndexOperationResult.BlockedByAnotherId);
         engine.Files["shared.json"].Record.Id.Should().Be("id-1");
@@ -159,8 +157,8 @@ public class RecordScopedIndexEngineTests : IDisposable
     public async Task Delete_RemovesRecordAndAllItsFiles()
     {
         await using var engine = await CreateNoProjectionEngineAsync();
-        engine.Upsert("id-1", "a.json", new(DateTime.UnixEpoch, 1, true), 1, new TestRecord("id-1", 1, "value"));
-        engine.Upsert("id-1", "b.json", new(DateTime.UnixEpoch, 2, true), 1, new TestRecord("id-1", 1, "value"));
+        engine.Upsert("id-1", "a.json", new(DateTime.UnixEpoch, 1, true), 1, new TestRecord("id-1", "value"));
+        engine.Upsert("id-1", "b.json", new(DateTime.UnixEpoch, 2, true), 1, new TestRecord("id-1", "value"));
         engine.Delete("id-1");
         ShouldBeEmpty(engine);
     }
@@ -172,7 +170,7 @@ public class RecordScopedIndexEngineTests : IDisposable
         const string fileName = "alpha.json";
         engine.TryReserveFileName("id-1", fileName).Should().BeTrue();
         var fp = new FileFingerprint(new DateTime(2025, 01, 01, 0, 0, 1, DateTimeKind.Utc), 123, true);
-        engine.CommitReservedFileName("id-1", fileName, fp, new("id-1", 1, "value")).Should().BeTrue();
+        engine.CommitReservedFileName("id-1", fileName, fp, new("id-1", "value")).Should().BeTrue();
         engine.Records["id-1"].CurrentFileName.Should().Be(fileName);
         engine.Files[fileName].SchemaVersion.Should().Be(1);
     }
@@ -188,8 +186,8 @@ public class RecordScopedIndexEngineTests : IDisposable
             cancellationToken: TestContext.Current.CancellationToken);
 
         var fingerprint = new FileFingerprint(DateTime.UnixEpoch, 10, true);
-        engine.Upsert("id-1", "file-a.json", fingerprint, 1, new TestRecord("id-1", 1, "first")).Should().Be(IndexOperationResult.Applied);
-        engine.Upsert("id-1", "file-a.json", fingerprint, 1, new TestRecord("id-1", 1, "second")).Should().Be(IndexOperationResult.NoChanges);
+        engine.Upsert("id-1", "file-a.json", fingerprint, 1, new TestRecord("id-1", "first")).Should().Be(IndexOperationResult.Applied);
+        engine.Upsert("id-1", "file-a.json", fingerprint, 1, new TestRecord("id-1", "second")).Should().Be(IndexOperationResult.NoChanges);
 
         engine.Files["file-a.json"].Projection.Should().Be("first");
     }
@@ -199,7 +197,7 @@ public class RecordScopedIndexEngineTests : IDisposable
     {
         await using var engine = await CreateNoProjectionEngineAsync();
         var fingerprint = new FileFingerprint(DateTime.UnixEpoch, 10, true);
-        var record = new TestRecord("id-1", 1, "value");
+        var record = new TestRecord("id-1", "value");
         engine.Upsert("id-1", "file-a.json", fingerprint, 1, record)
             .Should().Be(IndexOperationResult.Applied);
 
@@ -225,7 +223,7 @@ public class RecordScopedIndexEngineTests : IDisposable
             FileErrorPersistence.Persistent,
             new IOException("locked"));
 
-        engine.Upsert("id-1", "file-a.json", fingerprint, 1, new TestRecord("id-1", 1, "first")).Should().Be(IndexOperationResult.Applied);
+        engine.Upsert("id-1", "file-a.json", fingerprint, 1, new TestRecord("id-1", "first")).Should().Be(IndexOperationResult.Applied);
         engine.Upsert("id-1", "file-a.json", fingerprint, errorInfo).Should().Be(IndexOperationResult.Applied);
 
         engine.Files["file-a.json"].Projection.Should().Be("first"); 

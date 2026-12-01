@@ -69,10 +69,10 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     /// <remarks>
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, string, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
-    public static async Task<CollectionEngine<TKey, TRecord, TProjection>> StartAsync(
+    internal static async Task<CollectionEngine<TKey, TRecord, TProjection>> StartAsync(
         string collectionPath,
         string indexFilePath,
         CollectionDefinition<TKey, TRecord, TProjection> definition,
@@ -94,25 +94,39 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
 
         var collectionContext = CreateCollectionContext(name, definition);
         var rawStore = new RecordStore<TKey, TRecord>(
-            collectionContext.RecordCodec,
+            collectionContext.Schema,
+            storeContext.Codecs,
             storage);
         var operationStore = new RecordStore<TKey, TRecord>(
-            collectionContext.RecordCodec,
+            collectionContext.Schema,
+            storeContext.Codecs,
             new RetryFileStore(
                 storage,
                 storeContext.ReadRetryDelays,
                 storeContext.WriteRetryDelays,
                 loggerFactory));
+        var rawWriter = new IndexedRecordWriter<TKey, TRecord, TProjection>(
+            collectionPath,
+            collectionContext,
+            rawStore,
+            loggerFactory.CreateLogger<IndexedRecordWriter<TKey, TRecord, TProjection>>());
+        var operationWriter = new IndexedRecordWriter<TKey, TRecord, TProjection>(
+            collectionPath,
+            collectionContext,
+            operationStore,
+            loggerFactory.CreateLogger<IndexedRecordWriter<TKey, TRecord, TProjection>>());
         var index = await CreateIndexAsync(indexFilePath, collectionContext, storeContext, loggerFactory, cancellationToken);
 
         var fileReconciler = new FileReconciler<TKey, TRecord, TProjection>(
             collectionContext,
             storage,
             rawStore,
+            rawWriter,
             index,
             loggerFactory.CreateLogger<FileReconciler<TKey, TRecord, TProjection>>());
         var directoryReconciler = new DirectoryReconciler<TKey, TRecord, TProjection>(
             collectionPath,
+            storeContext.Codecs,
             index,
             fileReconciler,
             (path, minBackoff) => retryScheduler.Enqueue(path, fileReconciler.ReconcileAsync, minBackoff),
@@ -123,13 +137,14 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
             collectionContext,
             index,
             operationStore,
+            operationWriter,
             fileReconciler,
             (path, minBackoff) => retryScheduler.Enqueue(path, fileReconciler.ReconcileAsync, minBackoff),
             loggerFactory.CreateLogger<StoreOperationProcessor<TKey, TRecord, TProjection>>());
 
         var watcher = new PathWatcher(
             collectionPath,
-            ".json",
+            storeContext.Codecs.FileExtensions,
             loggerFactory.CreateLogger<PathWatcher>());
         var collectionEngine = new CollectionEngine<TKey, TRecord, TProjection>(
             collectionPath,
@@ -159,7 +174,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
             KeyEqualityComparer = definition.KeyEqualityComparer ?? EqualityComparer<TKey>.Default,
             FileNameGenerator = definition.FileNames ?? DefaultFileNaming,
             CreateProjection = definition.Projection,
-            RecordCodec = definition.Codec,
+            Schema = definition.Schema,
             KeyTypeInfo = definition.KeyTypeInfo,
             ProjectionTypeInfo = definition.ProjectionTypeInfo,
         };
