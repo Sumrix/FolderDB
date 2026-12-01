@@ -141,7 +141,7 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : ICollectionDefin
     /// <remarks>
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
     async Task<ICollectionEngine> ICollectionDefinition.StartEngineAsync(

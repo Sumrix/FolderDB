@@ -61,7 +61,7 @@ internal sealed class StoreFactory
     /// Also exceptions from:
     /// <see cref="Path.GetFullPath(string)"/>,
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
     public static async Task<FolderStore> OpenStoreAsync(
@@ -134,8 +134,11 @@ internal sealed class StoreFactory
                 enginesByDirectoryName[directoryName] = collectionEngine;
             }
 
+            // Only collection directories matter here. Watching LastWrite would report a collection
+            // directory every time a file inside it changes and rescan the whole collection.
             rootPathWatcher = new PathWatcher(
                 factory.RootPath,
+                NotifyFilters.DirectoryName,
                 logger: factory.LoggerFactory.CreateLogger<PathWatcher>());
 
             var store = new FolderStore(
@@ -173,7 +176,7 @@ internal sealed class StoreFactory
     /// Also exceptions from:
     /// <see cref="Path.GetFullPath(string)"/>,
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
     public static async Task<FolderIndexedRecordCollection<TKey, TRecord, TProjection>> OpenCollectionAsync<TKey, TRecord, TProjection>(
@@ -268,7 +271,7 @@ internal sealed class StoreFactory
     /// <remarks>
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
     private async Task<ICollectionEngine> StartEngineAsync(
@@ -296,7 +299,7 @@ internal sealed class StoreFactory
     /// <remarks>
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
     private Task<CollectionEngine<TKey, TRecord, TProjection>> StartEngineAsync<TKey, TRecord, TProjection>(

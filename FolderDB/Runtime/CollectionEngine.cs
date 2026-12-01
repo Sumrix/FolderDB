@@ -69,7 +69,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     /// <remarks>
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, IEnumerable{string}, ILogger{PathWatcher})"/>,
+    /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
     /// <see cref="PathWatcher.EnableRaisingEvents"/>.
     /// </remarks>
     internal static async Task<CollectionEngine<TKey, TRecord, TProjection>> StartAsync(
@@ -144,6 +144,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
 
         var watcher = new PathWatcher(
             collectionPath,
+            NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
             storeContext.Codecs.FileExtensions,
             loggerFactory.CreateLogger<PathWatcher>());
         var collectionEngine = new CollectionEngine<TKey, TRecord, TProjection>(

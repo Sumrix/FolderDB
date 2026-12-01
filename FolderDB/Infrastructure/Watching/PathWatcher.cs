@@ -32,14 +32,18 @@ public class PathWatcher : IDisposable
     /// Also exceptions from:
     /// <see cref="FileSystemWatcher(string, string)"/>.
     /// </remarks>
-    public PathWatcher(string path, IEnumerable<string>? extensions = null, ILogger<PathWatcher>? logger = null)
+    public PathWatcher(
+        string path,
+        NotifyFilters notifyFilter,
+        IEnumerable<string>? extensions = null,
+        ILogger<PathWatcher>? logger = null)
     {
         _logger = logger ?? NullLogger<PathWatcher>.Instance;
         _extensions = extensions?.ToHashSet(StringComparer.OrdinalIgnoreCase);
         _watcher = new FileSystemWatcher(path, "*")
         {
             IncludeSubdirectories = false,
-            NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
+            NotifyFilter = notifyFilter,
             InternalBufferSize = 64 * 1024
         };
 
