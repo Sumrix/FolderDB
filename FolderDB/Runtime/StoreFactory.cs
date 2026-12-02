@@ -55,6 +55,10 @@ internal sealed class StoreFactory
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A definition in <paramref name="collectionDefinitions"/> returned no collection engine.
+    ///
+    /// -or-
+    ///
+    /// A schema version of a definition has a format whose codec is not in <see cref="StoreOptions.Codecs"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     /// <remarks>
@@ -170,6 +174,10 @@ internal sealed class StoreFactory
     /// </exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="definition"/> has an invalid name.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A schema version of <paramref name="definition"/> has a format whose codec is not in
+    /// <see cref="StoreOptions.Codecs"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     /// <remarks>

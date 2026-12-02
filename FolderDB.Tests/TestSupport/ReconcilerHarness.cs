@@ -83,7 +83,8 @@ internal sealed class ReconcilerHarness : IAsyncDisposable
         var index = new CollectionIndex<string, TestRecord, string>(indexEngine, collection);
 
         var effectiveFileStore = fileStore ?? new FileStore();
-        var store = TestCollectionContext.CreateRecordStore<string, TestRecord>(recordSchema, effectiveFileStore);
+        var versions = new RecordVersionMap<TestRecord>(recordSchema, TestCollectionContext.Codecs);
+        var store = new RecordStore<string, TestRecord>(versions, effectiveFileStore);
         var retryScheduler = new InlineRetryScheduler();
         var fileReconciler = new FileReconciler<string, TestRecord, string>(
             collection,
@@ -94,7 +95,7 @@ internal sealed class ReconcilerHarness : IAsyncDisposable
             NullLogger<FileReconciler<string, TestRecord, string>>.Instance);
         var directoryReconciler = new DirectoryReconciler<string, TestRecord, string>(
             collectionPath,
-            TestCollectionContext.Codecs,
+            versions,
             index,
             fileReconciler,
             (path, minBackoff) => retryScheduler.Enqueue(path, fileReconciler.ReconcileAsync, minBackoff),

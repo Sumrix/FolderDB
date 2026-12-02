@@ -19,10 +19,10 @@ public sealed class RecordStoreTests : IDisposable
         {
             PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         };
-        var store = new RecordStore<string, SnakeCaseRecord>(
+        var store = TestCollectionContext.CreateRecordStore<string, SnakeCaseRecord>(
             RecordSchema.WithoutVersioning<SnakeCaseRecord>(),
-            new RecordCodecRegistry([new JsonCodec(options)]),
-            new FileStore());
+            new FileStore(),
+            new RecordCodecRegistry([new JsonCodec(options)]));
         var record = new SnakeCaseRecord("id-1", "value-1");
         var path = await WriteAsync("record.json", JsonSerializer.Serialize(record, options));
 
@@ -75,11 +75,19 @@ public sealed class RecordStoreTests : IDisposable
     [Fact]
     public async Task ReadAsync_FileNotInSchemaVersionFormat_ReturnsInvalidFileError()
     {
-        var store = new RecordStore<string, TestRecord>(
-            RecordSchema.WithoutVersioning<TestRecord>(),
-            new RecordCodecRegistry([new JsonCodec(), new AlternativeJsonCodec()]),
-            new FileStore());
-        var path = await WriteRecordAsync("record.alt", new TestRecord("id-1", "value"), schemaVersion: null);
+        // Version 0 is in JSON and version 1 in the alternative format, so a version 0 record
+        // in an .alt file has an extension of the collection, but not of its version.
+        var store = TestCollectionContext.CreateRecordStore<string, TestRecord>(
+            RecordSchema
+                .StartWith<LegacyMigrationRecord>(0)
+                .UpgradeTo(
+                    1,
+                    legacy => new TestRecord(legacy.Id, legacy.Value),
+                    new AlternativeJsonFormat<TestRecord>(TestsJsonContext.Default.TestRecord))
+                .Build(),
+            new FileStore(),
+            new RecordCodecRegistry([new JsonCodec(), new AlternativeJsonCodec()]));
+        var path = await WriteRecordAsync("record.alt", new LegacyMigrationRecord("id-1", "value-1"), schemaVersion: 0);
 
         var result = await store.ReadAsync(path, TestContext.Current.CancellationToken);
 
@@ -96,7 +104,22 @@ public sealed class RecordStoreTests : IDisposable
         var result = await store.ReadAsync(path, TestContext.Current.CancellationToken);
 
         Assert.Equal(FileErrorReason.Invalid, result.Error?.Reason);
-        Assert.Contains("No codec is registered", result.Error!.Exception.Message);
+        Assert.Contains("No schema version uses the file extension", result.Error!.Exception.Message);
+    }
+
+    [Fact]
+    public async Task ReadAsync_ExtensionOfCodecNotUsedByCollection_ReturnsInvalidFileError()
+    {
+        var store = TestCollectionContext.CreateRecordStore<string, TestRecord>(
+            RecordSchema.WithoutVersioning<TestRecord>(),
+            new FileStore(),
+            new RecordCodecRegistry([new JsonCodec(), new AlternativeJsonCodec()]));
+        var path = await WriteRecordAsync("record.alt", new TestRecord("id-1", "value"), schemaVersion: null);
+
+        var result = await store.ReadAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(FileErrorReason.Invalid, result.Error?.Reason);
+        Assert.Contains("No schema version uses the file extension", result.Error!.Exception.Message);
     }
 
     [Theory]
@@ -116,10 +139,10 @@ public sealed class RecordStoreTests : IDisposable
     [InlineData(3)]
     public void GetExpectedFileExtension_WithoutVersioning_ReturnsDefaultCodecExtension(int? schemaVersion)
     {
-        var store = new RecordStore<string, TestRecord>(
+        var store = TestCollectionContext.CreateRecordStore<string, TestRecord>(
             RecordSchema.WithoutVersioning<TestRecord>(),
-            new RecordCodecRegistry([new AlternativeJsonCodec(), new JsonCodec()]),
-            new FileStore());
+            new FileStore(),
+            new RecordCodecRegistry([new AlternativeJsonCodec(), new JsonCodec()]));
 
         Assert.Equal(".alt", store.GetExpectedFileExtension(schemaVersion));
     }

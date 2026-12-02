@@ -65,6 +65,9 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     /// <exception cref="ArgumentNullException">
     /// <paramref name="definition"/> or <paramref name="storeContext"/> is null.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// No registered codec handles the format of one of the schema versions.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     /// <remarks>
     /// Also exceptions from:
@@ -93,13 +96,10 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
         Directory.CreateDirectory(collectionPath);
 
         var collectionContext = CreateCollectionContext(name, definition);
-        var rawStore = new RecordStore<TKey, TRecord>(
-            collectionContext.Schema,
-            storeContext.Codecs,
-            storage);
+        var versions = new RecordVersionMap<TRecord>(collectionContext.Schema, storeContext.Codecs);
+        var rawStore = new RecordStore<TKey, TRecord>(versions, storage);
         var operationStore = new RecordStore<TKey, TRecord>(
-            collectionContext.Schema,
-            storeContext.Codecs,
+            versions,
             new RetryFileStore(
                 storage,
                 storeContext.ReadRetryDelays,
@@ -126,7 +126,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
             loggerFactory.CreateLogger<FileReconciler<TKey, TRecord, TProjection>>());
         var directoryReconciler = new DirectoryReconciler<TKey, TRecord, TProjection>(
             collectionPath,
-            storeContext.Codecs,
+            versions,
             index,
             fileReconciler,
             (path, minBackoff) => retryScheduler.Enqueue(path, fileReconciler.ReconcileAsync, minBackoff),
@@ -145,7 +145,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
         var watcher = new PathWatcher(
             collectionPath,
             NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
-            storeContext.Codecs.FileExtensions,
+            versions.FileExtensions,
             loggerFactory.CreateLogger<PathWatcher>());
         var collectionEngine = new CollectionEngine<TKey, TRecord, TProjection>(
             collectionPath,

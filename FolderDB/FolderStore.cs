@@ -96,6 +96,11 @@ public class FolderStore : IFolderStore
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A definition in <paramref name="collectionDefinitions"/> returned no collection engine.
+    ///
+    /// -or-
+    ///
+    /// A schema version of a definition in <paramref name="collectionDefinitions"/> has a format whose
+    /// codec is not in <see cref="StoreOptions.Codecs"/>.
     /// </exception>
     /// <exception cref="IOException">
     /// A directory to create is a file.
@@ -167,6 +172,10 @@ public class FolderStore : IFolderStore
     /// <exception cref="SecurityException">The caller does not have the required permissions.</exception>
     /// <exception cref="NotSupportedException">
     /// <paramref name="path"/> contains a colon character (:) that is not part of a drive label ("C:\").
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A schema version of <paramref name="definition"/> has a format whose codec is not in
+    /// <see cref="StoreOptions.Codecs"/>.
     /// </exception>
     /// <exception cref="IOException">
     /// A directory to create is a file.
@@ -242,6 +251,10 @@ public class FolderStore : IFolderStore
     /// <exception cref="SecurityException">The caller does not have the required permissions.</exception>
     /// <exception cref="NotSupportedException">
     /// <paramref name="path"/> contains a colon character (:) that is not part of a drive label ("C:\").
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A schema version of <paramref name="definition"/> has a format whose codec is not in
+    /// <see cref="StoreOptions.Codecs"/>.
     /// </exception>
     /// <exception cref="IOException">
     /// A directory to create is a file.

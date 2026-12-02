@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using FolderDB.Encoding;
+using FolderDB.FileStorage;
 using FolderDB.Indexing;
 using FolderDB.Indexing.Reconciliation;
 using FolderDB.Infrastructure.Helpers;
@@ -17,7 +17,7 @@ namespace FolderDB.Runtime;
 
 internal sealed class DirectoryReconciler<TKey, TRecord, TProjection>(
     string collectionPath,
-    RecordCodecRegistry codecs,
+    RecordVersionMap<TRecord> versions,
     CollectionIndex<TKey, TRecord, TProjection> index,
     FileReconciler<TKey, TRecord, TProjection> fileReconciler,
     Action<string, bool> requestFileReconcile,
@@ -35,7 +35,7 @@ internal sealed class DirectoryReconciler<TKey, TRecord, TProjection>(
         try
         {
             supportedFileNames = Directory.GetFiles(collectionPath, "*", SearchOption.TopDirectoryOnly)
-                .Where(codecs.IsSupportedFile)
+                .Where(versions.IsSupportedFile)
                 .Select(path => Path.GetFileName(path));
         }
         catch (DirectoryNotFoundException)
