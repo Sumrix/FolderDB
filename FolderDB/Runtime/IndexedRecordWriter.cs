@@ -121,7 +121,13 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
             return OperationResult.Success;
         }
 
-        var fileNames = recordState.Files.Keys.ToArray();
+        // The current file goes last: if a delete fails midway, the record keeps its current state
+        // instead of falling back to an older duplicate file.
+        var currentFileName = recordState.CurrentFileName;
+        var fileNames = recordState.Files.Keys
+            .Where(fileName => !PathHelper.OSDependedPathComparer.Equals(fileName, currentFileName))
+            .Append(currentFileName)
+            .ToArray();
         foreach (var fileName in fileNames)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -140,7 +146,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
         }
 
         logger.LogDebug("Delete applied: id={Id} files={Files}", id, fileNames.Length);
-        return new OperationResult(null, fileNames[0]);
+        return new OperationResult(null, currentFileName);
     }
 
     /// <exception cref="FileNameGenerationException">
