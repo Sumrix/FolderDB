@@ -348,7 +348,7 @@ public class FolderStore : IFolderStore
     /// The current operating system is not Microsoft Windows NT or later.
     /// </exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    public static async Task<IFolderIndexedRecordCollection<TKey, TRecord, TProjection>> OpenIndexedCollectionAsync<TKey, TRecord, TProjection>(
+    public static async Task<IFolderIndexedRecordCollection<TKey, TRecord, TProjection>> OpenCollectionAsync<TKey, TRecord, TProjection>(
         string path,
         CollectionDefinition<TKey, TRecord, TProjection> definition,
         StoreOptions? options = null,
@@ -390,7 +390,7 @@ public class FolderStore : IFolderStore
     /// There is no collection defined with <typeparamref name="TKey"/>, <typeparamref name="TRecord"/>
     /// and <typeparamref name="TProjection"/>.
     /// </exception>
-    public IIndexedRecordCollection<TKey, TRecord, TProjection> IndexedCollection<TKey, TRecord, TProjection>()
+    public IIndexedRecordCollection<TKey, TRecord, TProjection> Collection<TKey, TRecord, TProjection>()
         where TRecord : class, IRecord<TKey>
         where TKey : notnull
     {
