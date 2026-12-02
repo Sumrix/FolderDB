@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization.Metadata;
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 using FolderDB.Indexing.Persistence;
 
 namespace FolderDB;

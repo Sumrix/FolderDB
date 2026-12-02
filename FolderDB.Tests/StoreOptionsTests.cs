@@ -1,5 +1,5 @@
 using System;
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 using FolderDB.Tests.TestSupport;
 
 namespace FolderDB.Tests;

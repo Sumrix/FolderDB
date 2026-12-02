@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 internal class ResolvedRecordSchema<TRecord>
 {

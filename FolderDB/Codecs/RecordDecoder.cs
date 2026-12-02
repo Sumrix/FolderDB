@@ -1,7 +1,7 @@
 using System;
 using FolderDB.Infrastructure.Exceptions;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 internal class RecordDecoder<TFrom, TCurrent>(
     IRecordUpgrader<TFrom, TCurrent> upgrader,

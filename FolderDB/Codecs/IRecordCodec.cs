@@ -4,7 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FolderDB.Infrastructure.Exceptions;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 /// <summary>
 /// Defines methods for converting between records and bytes.

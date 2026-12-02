@@ -5,7 +5,7 @@ using System.IO;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 using FolderDB.Indexing.Persistence;
 using FolderDB.Infrastructure.Watching;
 using FolderDB.Runtime;

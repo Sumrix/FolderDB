@@ -1,7 +1,7 @@
 using System;
 using FolderDB.Infrastructure.Exceptions;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 internal class ChainedUpgrader<TFrom, TNext, TCurrent>(
     Func<TFrom, TNext> upgradeFunction,

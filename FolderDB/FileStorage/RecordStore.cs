@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 using FolderDB.Infrastructure.Exceptions;
 
 namespace FolderDB.FileStorage;

@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 using FolderDB.Indexing;
 using FolderDB.Indexing.Reconciliation;
 using FolderDB.Infrastructure.Helpers;

@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 /// <summary>
 /// Represents a sequence of schema versions that can be extended with a later version

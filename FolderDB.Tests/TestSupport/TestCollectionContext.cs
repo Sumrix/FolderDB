@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization.Metadata;
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 using FolderDB.FileStorage;
 using FolderDB.Indexing.Persistence;
 using FolderDB.Runtime;

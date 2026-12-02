@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 using FolderDB.FileStorage;
 using FolderDB.Indexing.Scopes;
 using FolderDB.Indexing.State;

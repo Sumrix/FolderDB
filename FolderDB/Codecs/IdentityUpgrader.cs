@@ -1,4 +1,4 @@
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 internal class IdentityUpgrader<TCurrent> : IRecordUpgrader<TCurrent, TCurrent>
 {

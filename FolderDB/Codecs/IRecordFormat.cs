@@ -1,6 +1,6 @@
 using System;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 /// <summary>
 /// Defines which codec converts records of a type and how it converts them.

@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 using FolderDB.FileStorage;
 using FolderDB.Indexing.Scopes;
 using FolderDB.Indexing.State;

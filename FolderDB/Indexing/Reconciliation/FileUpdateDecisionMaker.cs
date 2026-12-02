@@ -1,5 +1,5 @@
 using System;
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 using FolderDB.FileStorage;
 using FolderDB.Indexing.State;
 using FolderDB.Infrastructure.Helpers;

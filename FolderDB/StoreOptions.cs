@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 using FolderDB.FileStorage;
 using FolderDB.Infrastructure.Helpers;
 using FolderDB.Retry;

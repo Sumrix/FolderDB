@@ -1,6 +1,6 @@
 using System;
 using System.Text.Json.Serialization.Metadata;
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 
 namespace FolderDB.Tests.TestSupport;
 

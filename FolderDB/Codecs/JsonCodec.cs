@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FolderDB.Infrastructure.Exceptions;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 /// <summary>
 /// Converts between records and UTF-8 encoded JSON.

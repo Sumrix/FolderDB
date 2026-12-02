@@ -1,7 +1,7 @@
 using System;
 using FolderDB.Infrastructure.Exceptions;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 /// <summary>
 /// Defines methods for reading parsed record data.

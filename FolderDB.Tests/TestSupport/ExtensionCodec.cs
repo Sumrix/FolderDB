@@ -1,4 +1,4 @@
-using FolderDB.Encoding;
+using FolderDB.Codecs;
 
 namespace FolderDB.Tests.TestSupport;
 

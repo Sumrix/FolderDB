@@ -1,4 +1,4 @@
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 /// <summary>
 /// Contributes record decoders to a registry by chaining upgrade steps.

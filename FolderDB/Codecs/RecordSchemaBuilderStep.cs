@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 internal sealed class RecordSchemaBuilderStep<TFrom, TCurrent>
     : IRecordDecoderRegistryContributor<TCurrent>, IRecordSchemaBuilder<TCurrent>

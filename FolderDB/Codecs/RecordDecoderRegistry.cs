@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 internal class RecordDecoderRegistry<TRecord>
 {

@@ -1,6 +1,6 @@
 using System;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 /// <summary>
 /// Describes the schema versions of a record: the upgrades that bring an older version to the current one,

@@ -1,4 +1,4 @@
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 internal interface IRecordUpgrader<in TFrom, out TNext>
 {

@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json.Serialization.Metadata;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 /// <summary>
 /// Specifies that records of a type are converted by <see cref="JsonCodec"/> with the specified

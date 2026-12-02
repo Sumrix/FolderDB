@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 
-namespace FolderDB.Encoding;
+namespace FolderDB.Codecs;
 
 internal class RecordCodecRegistry(IEnumerable<IRecordCodec> codecs)
 {
