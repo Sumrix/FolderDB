@@ -6,13 +6,13 @@ using FolderDB.Infrastructure.Exceptions;
 
 namespace FolderDB.FileStorage;
 
-internal sealed class RecordStore<TKey, TRecord>(RecordVersionMap<TRecord> versions, IFileStore store)
+internal sealed class RecordStore<TKey, TRecord>(ResolvedRecordSchema<TRecord> schema, IFileStore store)
 {
-    public string CurrentFileExtension => versions.Current.Codec.FileExtension;
+    public string CurrentFileExtension => schema.Current.Codec.FileExtension;
 
     public string? GetExpectedFileExtension(int? schemaVersion)
     {
-        return versions.TryGetVersion(schemaVersion, out var version)
+        return schema.TryGetVersion(schemaVersion, out var version)
             ? version.Codec.FileExtension
             : null;
     }
@@ -28,7 +28,7 @@ internal sealed class RecordStore<TKey, TRecord>(RecordVersionMap<TRecord> versi
                 using var document = await codec.OpenAsync(stream, cancellationToken);
 
                 var schemaVersion = document.ReadSchemaVersion();
-                if (!versions.TryGetVersion(schemaVersion, out var version))
+                if (!schema.TryGetVersion(schemaVersion, out var version))
                 {
                     throw new RecordConversionException(
                         $"Unsupported schema version: version={schemaVersion?.ToString() ?? "none"} type={typeof(TRecord).Name}.");
@@ -43,7 +43,7 @@ internal sealed class RecordStore<TKey, TRecord>(RecordVersionMap<TRecord> versi
                 var record = version.Decoder.Decode(document);
                 return new RecordReadResult<TRecord>(
                     version.SchemaVersion,
-                    versions.CurrentSchemaVersion,
+                    schema.CurrentSchemaVersion,
                     record);
             },
             cancellationToken);
@@ -57,8 +57,8 @@ internal sealed class RecordStore<TKey, TRecord>(RecordVersionMap<TRecord> versi
             stream => GetCodec(path).WriteAsync(
                 stream,
                 record,
-                versions.CurrentSchemaVersion,
-                versions.CurrentFormat,
+                schema.CurrentSchemaVersion,
+                schema.CurrentFormat,
                 cancellationToken),
             cancellationToken);
     }
@@ -70,7 +70,7 @@ internal sealed class RecordStore<TKey, TRecord>(RecordVersionMap<TRecord> versi
     /// <exception cref="RecordConversionException">No schema version uses the extension of <paramref name="path"/>.</exception>
     private IRecordCodec GetCodec(string path)
     {
-        return versions.TryGetCodec(path, out var codec)
+        return schema.TryGetCodec(path, out var codec)
             ? codec
             : throw new RecordConversionException($"No schema version uses the file extension: path=\"{path}\".");
     }

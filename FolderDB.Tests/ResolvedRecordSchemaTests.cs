@@ -1,27 +1,26 @@
 using FolderDB.Encoding;
-using FolderDB.FileStorage;
 using FolderDB.Tests.TestSupport;
 
 namespace FolderDB.Tests;
 
-public sealed class RecordVersionMapTests
+public sealed class ResolvedRecordSchemaTests
 {
     [Fact]
     public void Constructor_WithoutVersioning_KeepsOnlyExtensionOfItsCodec()
     {
-        var versions = new RecordVersionMap<TestRecord>(
+        var schema = new ResolvedRecordSchema<TestRecord>(
             RecordSchema.WithoutVersioning(JsonCodec.CreateFormat(TestsJsonContext.Default.TestRecord)),
             new RecordCodecRegistry([new JsonCodec(), new AlternativeJsonCodec()]));
 
-        Assert.Equal([".json"], versions.FileExtensions);
-        Assert.True(versions.IsSupportedFile("record.JSON"));
-        Assert.False(versions.IsSupportedFile("record.alt"));
+        Assert.Equal([".json"], schema.FileExtensions);
+        Assert.True(schema.IsSupportedFile("record.JSON"));
+        Assert.False(schema.IsSupportedFile("record.alt"));
     }
 
     [Fact]
     public void Constructor_Versioned_KeepsExtensionsOfAllVersions()
     {
-        var versions = new RecordVersionMap<TestRecord>(
+        var schema = new ResolvedRecordSchema<TestRecord>(
             RecordSchema
                 .StartWith(0, JsonCodec.CreateFormat(TestsJsonContext.Default.TestRecord))
                 .UpgradeTo(
@@ -31,8 +30,8 @@ public sealed class RecordVersionMapTests
                 .Build(),
             new RecordCodecRegistry([new JsonCodec(), new AlternativeJsonCodec(), new ExtensionCodec(".other")]));
 
-        Assert.Equivalent(new[] { ".json", ".alt" }, versions.FileExtensions, strict: true);
-        Assert.Equal(1, versions.CurrentSchemaVersion);
-        Assert.Equal(".alt", versions.Current.Codec.FileExtension);
+        Assert.Equivalent(new[] { ".json", ".alt" }, schema.FileExtensions, strict: true);
+        Assert.Equal(1, schema.CurrentSchemaVersion);
+        Assert.Equal(".alt", schema.Current.Codec.FileExtension);
     }
 }

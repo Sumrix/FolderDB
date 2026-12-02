@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using FolderDB.Encoding;
 using FolderDB.FileStorage;
 using FolderDB.Indexing;
 using FolderDB.Indexing.Persistence;
@@ -96,10 +97,10 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
         Directory.CreateDirectory(collectionPath);
 
         var collectionContext = CreateCollectionContext(name, definition);
-        var versions = new RecordVersionMap<TRecord>(collectionContext.Schema, storeContext.Codecs);
-        var rawStore = new RecordStore<TKey, TRecord>(versions, storage);
+        var schema = new ResolvedRecordSchema<TRecord>(collectionContext.Schema, storeContext.Codecs);
+        var rawStore = new RecordStore<TKey, TRecord>(schema, storage);
         var operationStore = new RecordStore<TKey, TRecord>(
-            versions,
+            schema,
             new RetryFileStore(
                 storage,
                 storeContext.ReadRetryDelays,
@@ -126,7 +127,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
             loggerFactory.CreateLogger<FileReconciler<TKey, TRecord, TProjection>>());
         var directoryReconciler = new DirectoryReconciler<TKey, TRecord, TProjection>(
             collectionPath,
-            versions,
+            schema,
             index,
             fileReconciler,
             (path, minBackoff) => retryScheduler.Enqueue(path, fileReconciler.ReconcileAsync, minBackoff),
@@ -145,7 +146,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
         var watcher = new PathWatcher(
             collectionPath,
             NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
-            versions.FileExtensions,
+            schema.FileExtensions,
             loggerFactory.CreateLogger<PathWatcher>());
         var collectionEngine = new CollectionEngine<TKey, TRecord, TProjection>(
             collectionPath,

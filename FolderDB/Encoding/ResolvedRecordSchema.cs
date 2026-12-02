@@ -3,16 +3,15 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
-using FolderDB.Encoding;
 
-namespace FolderDB.FileStorage;
+namespace FolderDB.Encoding;
 
-internal class RecordVersionMap<TRecord>
+internal class ResolvedRecordSchema<TRecord>
 {
-    private readonly Dictionary<int, RecordVersion<TRecord>> _versionsByNumber;
+    private readonly Dictionary<int, ResolvedSchemaVersion<TRecord>> _versionsByNumber;
     private readonly Dictionary<string, IRecordCodec> _codecsByExtension;
 
-    public RecordVersion<TRecord> Current { get; }
+    public ResolvedSchemaVersion<TRecord> Current { get; }
     public int? CurrentSchemaVersion => Current.SchemaVersion;
     public IRecordFormat<TRecord>? CurrentFormat { get; }
     public IReadOnlyCollection<string> FileExtensions => _codecsByExtension.Keys;
@@ -20,14 +19,14 @@ internal class RecordVersionMap<TRecord>
     /// <exception cref="InvalidOperationException">
     /// No registered codec handles the format of one of the schema versions.
     /// </exception>
-    public RecordVersionMap(RecordSchema<TRecord> schema, RecordCodecRegistry codecs)
+    public ResolvedRecordSchema(RecordSchema<TRecord> schema, RecordCodecRegistry codecs)
     {
         CurrentFormat = schema.CurrentFormat;
         if (schema.CurrentSchemaVersion is { } currentSchemaVersion)
         {
             _versionsByNumber = schema.Decoders.ToDictionary(
                 decoder => decoder.Key,
-                decoder => new RecordVersion<TRecord>(
+                decoder => new ResolvedSchemaVersion<TRecord>(
                     decoder.Key,
                     decoder.Value,
                     GetCodec(codecs, decoder.Value.CodecType, decoder.Key)));
@@ -36,7 +35,7 @@ internal class RecordVersionMap<TRecord>
         else
         {
             var decoder = new RecordDecoder<TRecord, TRecord>(new IdentityUpgrader<TRecord>(), schema.CurrentFormat);
-            Current = new RecordVersion<TRecord>(null, decoder, GetCodec(codecs, decoder.CodecType, null));
+            Current = new ResolvedSchemaVersion<TRecord>(null, decoder, GetCodec(codecs, decoder.CodecType, null));
             _versionsByNumber = [];
         }
 
@@ -47,7 +46,7 @@ internal class RecordVersionMap<TRecord>
             .ToDictionary(codec => codec.FileExtension, StringComparer.OrdinalIgnoreCase);
     }
 
-    public bool TryGetVersion(int? schemaVersion, [NotNullWhen(true)] out RecordVersion<TRecord>? version)
+    public bool TryGetVersion(int? schemaVersion, [NotNullWhen(true)] out ResolvedSchemaVersion<TRecord>? version)
     {
         // Files of a schema without versioning are read as the current version whatever version they store.
         if (CurrentSchemaVersion is null)

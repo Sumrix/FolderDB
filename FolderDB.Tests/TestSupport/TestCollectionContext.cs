@@ -43,7 +43,7 @@ internal static class TestCollectionContext
         IFileStore fileStore,
         RecordCodecRegistry? codecs = null)
     {
-        return new RecordStore<TKey, TRecord>(new RecordVersionMap<TRecord>(schema, codecs ?? Codecs), fileStore);
+        return new RecordStore<TKey, TRecord>(new ResolvedRecordSchema<TRecord>(schema, codecs ?? Codecs), fileStore);
     }
 
     public static IndexedRecordWriter<TKey, TRecord, TProjection> CreateWriter<TKey, TRecord, TProjection>(
