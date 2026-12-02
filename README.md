@@ -23,22 +23,16 @@ Clone the repository and reference the FolderDB project directly. A NuGet packag
 ```csharp
 using FolderDB;
 
-var users = new CollectionDefinition<string, User>();
+await using var users = await FolderStore.OpenCollectionAsync<string, User>("data");
 
-await using var store = await FolderStore.OpenAsync(
-    path: "data",
-    collectionDefinitions: [users]);
-
-var collection = store.Collection<string, User>();
-
-await collection.UpsertAsync(new User(
+await users.UpsertAsync(new User(
     Id: "alice",
     DisplayName: "Alice",
     Email: "alice@example.com"));
 
-User? alice = await collection.GetAsync("alice");
+User? alice = await users.GetAsync("alice");
 
-await collection.DeleteAsync("alice");
+await users.DeleteAsync("alice");
 
 public sealed record User(
     string Id,

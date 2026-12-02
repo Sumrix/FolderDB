@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Security;
 using System.Threading;
@@ -205,6 +206,78 @@ public class FolderStore : IFolderStore
         where TKey : notnull
     {
         return await StoreFactory.OpenCollectionAsync(path, definition, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Opens a store as a single collection with the default definition at the specified path.
+    /// </summary>
+    /// <remarks>
+    /// Opening takes longer the first time the store is opened in a directory, or after its index cache was discarded.
+    /// </remarks>
+    /// <typeparam name="TKey">The type of the record id.</typeparam>
+    /// <typeparam name="TRecord">The record type stored in the collection.</typeparam>
+    /// <param name="path">
+    /// The path to the store, specified as a relative or absolute path.
+    /// A relative path is interpreted as relative to the current working directory.
+    /// The directory that holds the collection is created when missing.
+    /// </param>
+    /// <param name="options">Options to control the behavior of the store.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>A task that returns the opened <see cref="IFolderRecordCollection{TKey, TRecord}"/> instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="path"/> is a zero-length string, contains only white space on Windows systems,
+    /// or contains one or more of the invalid characters defined in
+    /// <see cref="Path.GetInvalidPathChars"/>.
+    ///
+    /// -or-
+    ///
+    /// The system could not retrieve the absolute path.
+    ///
+    /// -or-
+    ///
+    /// <paramref name="path"/> is prefixed with, or contains, only a colon character (:).
+    ///
+    /// -or-
+    ///
+    /// A directory to watch does not exist, or its path has not been set or is invalid.
+    /// </exception>
+    /// <exception cref="SecurityException">The caller does not have the required permissions.</exception>
+    /// <exception cref="NotSupportedException">
+    /// <paramref name="path"/> contains a colon character (:) that is not part of a drive label ("C:\").
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Reflection-based serialization is disabled, for example in a trimmed or NativeAOT application.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// A directory to create is a file.
+    ///
+    /// -or-
+    ///
+    /// The network name is not known.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">The caller does not have the required permission.</exception>
+    /// <exception cref="DirectoryNotFoundException">
+    /// The specified path is invalid (for example, it is on an unmapped drive).
+    /// </exception>
+    /// <exception cref="PathTooLongException">
+    /// The specified path, file name, or both exceed the system-defined maximum length.
+    /// </exception>
+    /// <exception cref="FileNotFoundException">A directory to watch could not be found.</exception>
+    /// <exception cref="PlatformNotSupportedException">
+    /// The current operating system is not Microsoft Windows NT or later.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    [RequiresUnreferencedCode("The default definition resolves the record and key types through reflection.")]
+    [RequiresDynamicCode("The default definition resolves the record and key types through reflection.")]
+    public static async Task<IFolderRecordCollection<TKey, TRecord>> OpenCollectionAsync<TKey, TRecord>(
+        string path,
+        StoreOptions? options = null,
+        CancellationToken cancellationToken = default)
+        where TRecord : class, IRecord<TKey>
+        where TKey : notnull
+    {
+        return await OpenCollectionAsync(path, new CollectionDefinition<TKey, TRecord>(), options, cancellationToken);
     }
 
     /// <summary>
