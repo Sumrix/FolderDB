@@ -49,6 +49,32 @@ public sealed class RecordStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadAsync_FileWithoutSchemaVersion_UpgradesFromUnversionedVersion()
+    {
+        var store = CreateStoreStartingUnversioned();
+        var path = await WriteRecordAsync("record.json", new LegacyMigrationRecord("id-1", "value-1"), schemaVersion: null);
+
+        var result = await store.ReadAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value.SourceSchemaVersion);
+        Assert.Equal(1, result.Value.TargetSchemaVersion);
+        Assert.Equal(new TestRecord("id-1", "value-1"), result.Value.Record);
+    }
+
+    [Fact]
+    public async Task ReadAsync_FileWithoutSchemaVersionAndSchemaStartingWithNumber_ReturnsInvalidFileError()
+    {
+        var store = CreateVersionedStore(legacy => new TestRecord(legacy.Id, legacy.Value));
+        var path = await WriteRecordAsync("record.json", new LegacyMigrationRecord("id-1", "value-1"), schemaVersion: null);
+
+        var result = await store.ReadAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(FileErrorReason.Invalid, result.Error?.Reason);
+        Assert.Contains("Unsupported schema version", result.Error!.Exception.Message);
+    }
+
+    [Fact]
     public async Task ReadAsync_UpgradeReturnsNull_ReturnsInvalidFileError()
     {
         var store = CreateVersionedStore(_ => null!);
@@ -135,6 +161,17 @@ public sealed class RecordStoreTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null, ".json")]
+    [InlineData(1, ".json")]
+    [InlineData(0, null)]
+    public void GetExpectedFileExtension_StartingUnversioned_ReturnsExtensionOfKnownVersionsOnly(int? schemaVersion, string? expected)
+    {
+        var store = CreateStoreStartingUnversioned();
+
+        Assert.Equal(expected, store.GetExpectedFileExtension(schemaVersion));
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData(3)]
     public void GetExpectedFileExtension_WithoutVersioning_ReturnsDefaultCodecExtension(int? schemaVersion)
@@ -164,6 +201,19 @@ public sealed class RecordStoreTests : IDisposable
             RecordSchema
                 .StartWith<LegacyMigrationRecord>(0)
                 .UpgradeTo(1, upgrade, JsonCodec.CreateFormat(TestsJsonContext.Default.TestRecord))
+                .Build(),
+            new FileStore());
+    }
+
+    private static RecordStore<string, TestRecord> CreateStoreStartingUnversioned()
+    {
+        return TestCollectionContext.CreateRecordStore<string, TestRecord>(
+            RecordSchema
+                .StartWith<LegacyMigrationRecord>(null)
+                .UpgradeTo(
+                    1,
+                    legacy => new TestRecord(legacy.Id, legacy.Value),
+                    JsonCodec.CreateFormat(TestsJsonContext.Default.TestRecord))
                 .Build(),
             new FileStore());
     }

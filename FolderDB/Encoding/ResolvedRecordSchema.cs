@@ -9,6 +9,7 @@ namespace FolderDB.Encoding;
 internal class ResolvedRecordSchema<TRecord>
 {
     private readonly Dictionary<int, ResolvedSchemaVersion<TRecord>> _versionsByNumber;
+    private readonly ResolvedSchemaVersion<TRecord>? _unversioned;
     private readonly Dictionary<string, IRecordCodec> _codecsByExtension;
 
     public ResolvedSchemaVersion<TRecord> Current { get; }
@@ -24,12 +25,20 @@ internal class ResolvedRecordSchema<TRecord>
         CurrentFormat = schema.CurrentFormat;
         if (schema.CurrentSchemaVersion is { } currentSchemaVersion)
         {
-            _versionsByNumber = schema.Decoders.ToDictionary(
+            _versionsByNumber = schema.Decoders.Versioned.ToDictionary(
                 decoder => decoder.Key,
                 decoder => new ResolvedSchemaVersion<TRecord>(
                     decoder.Key,
                     decoder.Value,
                     GetCodec(codecs, decoder.Value.CodecType, decoder.Key)));
+            if (schema.Decoders.Unversioned is { } unversionedDecoder)
+            {
+                _unversioned = new ResolvedSchemaVersion<TRecord>(
+                    null,
+                    unversionedDecoder,
+                    GetCodec(codecs, unversionedDecoder.CodecType, null));
+            }
+
             Current = _versionsByNumber[currentSchemaVersion];
         }
         else
@@ -39,8 +48,13 @@ internal class ResolvedRecordSchema<TRecord>
             _versionsByNumber = [];
         }
 
-        _codecsByExtension = _versionsByNumber.Values
-            .Append(Current)
+        var versions = _versionsByNumber.Values.Append(Current);
+        if (_unversioned is not null)
+        {
+            versions = versions.Append(_unversioned);
+        }
+
+        _codecsByExtension = versions
             .Select(version => version.Codec)
             .Distinct()
             .ToDictionary(codec => codec.FileExtension, StringComparer.OrdinalIgnoreCase);
@@ -55,8 +69,13 @@ internal class ResolvedRecordSchema<TRecord>
             return true;
         }
 
-        version = null;
-        return schemaVersion is { } number && _versionsByNumber.TryGetValue(number, out version);
+        if (schemaVersion is { } number)
+        {
+            return _versionsByNumber.TryGetValue(number, out version);
+        }
+
+        version = _unversioned;
+        return version is not null;
     }
 
     public bool TryGetCodec(string path, [NotNullWhen(true)] out IRecordCodec? codec)

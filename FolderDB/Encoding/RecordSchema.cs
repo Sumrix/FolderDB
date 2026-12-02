@@ -46,11 +46,13 @@ public static class RecordSchema
     /// The default format uses the default codec, which is the first codec in <see cref="StoreOptions.Codecs"/>.
     /// </remarks>
     /// <typeparam name="T">The record type of the first schema version.</typeparam>
-    /// <param name="version">The first schema version.</param>
+    /// <param name="version">
+    /// The first schema version, or <see langword="null"/> if its files had no schema version.
+    /// </param>
     /// <returns>A builder for adding later schema versions.</returns>
     [RequiresUnreferencedCode(ReflectionMessage)]
     [RequiresDynamicCode(ReflectionMessage)]
-    public static IRecordSchemaBuilder<T> StartWith<T>(int version)
+    public static IRecordSchemaBuilder<T> StartWith<T>(int? version)
         where T : class
     {
         return new RecordSchemaBuilderStep<T, T>(version, null, null, null);
@@ -60,11 +62,13 @@ public static class RecordSchema
     /// Starts a schema for a record type that uses schema versions, with the specified format.
     /// </summary>
     /// <typeparam name="T">The record type of the first schema version.</typeparam>
-    /// <param name="version">The first schema version.</param>
+    /// <param name="version">
+    /// The first schema version, or <see langword="null"/> if its files had no schema version.
+    /// </param>
     /// <param name="format">The format of the records of the first schema version.</param>
     /// <returns>A builder for adding later schema versions.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="format"/> is <see langword="null"/>.</exception>
-    public static IRecordSchemaBuilder<T> StartWith<T>(int version, IRecordFormat<T> format)
+    public static IRecordSchemaBuilder<T> StartWith<T>(int? version, IRecordFormat<T> format)
         where T : class
     {
         ArgumentNullException.ThrowIfNull(format);

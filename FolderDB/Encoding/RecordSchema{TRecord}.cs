@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace FolderDB.Encoding;
 
@@ -14,18 +13,18 @@ namespace FolderDB.Encoding;
 /// <typeparam name="TRecord">The record type of the current schema version.</typeparam>
 public class RecordSchema<TRecord>
 {
-    internal IReadOnlyDictionary<int, IRecordDecoder<TRecord>> Decoders { get; }
+    internal RecordDecoderRegistry<TRecord> Decoders { get; }
     internal int? CurrentSchemaVersion { get; }
     internal IRecordFormat<TRecord>? CurrentFormat { get; }
 
     internal RecordSchema(IRecordFormat<TRecord>? format)
     {
         CurrentFormat = format;
-        Decoders = new Dictionary<int, IRecordDecoder<TRecord>>();
+        Decoders = new RecordDecoderRegistry<TRecord>();
     }
 
     internal RecordSchema(
-        IReadOnlyDictionary<int, IRecordDecoder<TRecord>> decoders,
+        RecordDecoderRegistry<TRecord> decoders,
         int currentSchemaVersion,
         IRecordFormat<TRecord>? format)
     {
