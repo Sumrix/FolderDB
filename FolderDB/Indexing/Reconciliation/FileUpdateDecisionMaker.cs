@@ -1,5 +1,4 @@
 using System;
-using FolderDB.Codecs;
 using FolderDB.FileStorage;
 using FolderDB.Indexing.State;
 using FolderDB.Infrastructure.Helpers;
@@ -7,7 +6,6 @@ using FolderDB.Infrastructure.Helpers;
 namespace FolderDB.Indexing.Reconciliation;
 
 internal class FileUpdateDecisionMaker<TKey, TRecord, TProjection>(int currentSchemaVersion)
-    where TRecord : IRecord<TKey>
 {
     public FileUpdateIntent MakePreReadIntent(
         string fileName,

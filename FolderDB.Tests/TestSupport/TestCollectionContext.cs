@@ -15,6 +15,7 @@ internal static class TestCollectionContext
     public static RecordCodecRegistry Codecs { get; } = new([new JsonCodec()]);
 
     public static CollectionContext<TKey, TRecord, TProjection> Create<TKey, TRecord, TProjection>(
+        Func<TRecord, TKey> getKey,
         Func<TRecord, TProjection> createProjection,
         Func<TRecord, IEnumerable<string>> generateFileNames,
         IEqualityComparer<TKey> keyEqualityComparer,
@@ -22,12 +23,13 @@ internal static class TestCollectionContext
         RecordSchema<TRecord> schema,
         JsonTypeInfo<TKey> keyTypeInfo,
         JsonTypeInfo<TProjection> projectionTypeInfo)
-        where TRecord : class, IRecord<TKey>
+        where TRecord : class
         where TKey : notnull
     {
         return new CollectionContext<TKey, TRecord, TProjection>
         {
             Name = typeof(TRecord).Name,
+            GetKey = getKey,
             KeyComparer = keyComparer,
             KeyEqualityComparer = keyEqualityComparer,
             FileNameGenerator = generateFileNames,
@@ -50,7 +52,7 @@ internal static class TestCollectionContext
         string collectionPath,
         CollectionContext<TKey, TRecord, TProjection> context,
         RecordStore<TKey, TRecord> store)
-        where TRecord : class, IRecord<TKey>
+        where TRecord : class
         where TKey : notnull
     {
         return new IndexedRecordWriter<TKey, TRecord, TProjection>(

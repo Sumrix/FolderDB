@@ -202,7 +202,7 @@ public class FolderStore : IFolderStore
         CollectionDefinition<TKey, TRecord> definition,
         StoreOptions? options = null,
         CancellationToken cancellationToken = default)
-        where TRecord : class, IRecord<TKey>
+        where TRecord : class
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -222,10 +222,13 @@ public class FolderStore : IFolderStore
     /// A relative path is interpreted as relative to the current working directory.
     /// The directory that holds the collection is created when missing.
     /// </param>
+    /// <param name="key">The delegate that returns the id of a record.</param>
     /// <param name="options">Options to control the behavior of the store.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A task that returns the opened <see cref="IFolderRecordCollection{TKey, TRecord}"/> instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="path"/> or <paramref name="key"/> is <see langword="null"/>.
+    /// </exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="path"/> is a zero-length string, contains only white space on Windows systems,
     /// or contains one or more of the invalid characters defined in
@@ -273,12 +276,15 @@ public class FolderStore : IFolderStore
     [RequiresDynamicCode("The default definition resolves the record and key types through reflection.")]
     public static async Task<IFolderRecordCollection<TKey, TRecord>> OpenCollectionAsync<TKey, TRecord>(
         string path,
+        Func<TRecord, TKey> key,
         StoreOptions? options = null,
         CancellationToken cancellationToken = default)
-        where TRecord : class, IRecord<TKey>
+        where TRecord : class
         where TKey : notnull
     {
-        return await OpenCollectionAsync(path, new CollectionDefinition<TKey, TRecord>(), options, cancellationToken);
+        ArgumentNullException.ThrowIfNull(key);
+        var definition = new CollectionDefinition<TKey, TRecord> { Key = key };
+        return await OpenCollectionAsync(path, definition, options, cancellationToken);
     }
 
     /// <summary>
@@ -355,7 +361,7 @@ public class FolderStore : IFolderStore
         StoreOptions? options = null,
         CancellationToken cancellationToken = default)
         where TProjection : notnull
-        where TRecord : class, IRecord<TKey>
+        where TRecord : class
         where TKey : notnull
     {
         return await StoreFactory.OpenCollectionAsync<TKey, TRecord, TProjection>(path, definition, options, cancellationToken);
@@ -372,7 +378,7 @@ public class FolderStore : IFolderStore
     /// There is no collection defined with <typeparamref name="TKey"/> and <typeparamref name="TRecord"/>.
     /// </exception>
     public IRecordCollection<TKey, TRecord> Collection<TKey, TRecord>()
-        where TRecord : class, IRecord<TKey>
+        where TRecord : class
         where TKey : notnull
     {
         return GetCollection<TRecord, IRecordCollection<TKey, TRecord>>();
@@ -393,7 +399,7 @@ public class FolderStore : IFolderStore
     /// and <typeparamref name="TProjection"/>.
     /// </exception>
     public IIndexedRecordCollection<TKey, TRecord, TProjection> Collection<TKey, TRecord, TProjection>()
-        where TRecord : class, IRecord<TKey>
+        where TRecord : class
         where TKey : notnull
     {
         return GetCollection<TRecord, IIndexedRecordCollection<TKey, TRecord, TProjection>>();

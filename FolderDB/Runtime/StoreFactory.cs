@@ -192,7 +192,7 @@ internal sealed class StoreFactory
         CollectionDefinition<TKey, TRecord> definition,
         StoreOptions? options,
         CancellationToken cancellationToken)
-        where TRecord : class, IRecord<TKey>
+        where TRecord : class
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(definition);

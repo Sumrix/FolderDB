@@ -20,7 +20,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
     CollectionContext<TKey, TRecord, TProjection> context,
     RecordStore<TKey, TRecord> store,
     ILogger<IndexedRecordWriter<TKey, TRecord, TProjection>> logger)
-    where TRecord : class, IRecord<TKey>
+    where TRecord : class
     where TKey : notnull
 {
     /// <exception cref="FileNameGenerationException">
@@ -64,7 +64,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
             {
                 logger.LogWarning(
                     "Upsert applied to new format file, old file not deleted: id={Id} oldFile=\"{OldFile}\" file=\"{File}\" errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
-                    record.Id,
+                    recordScope.Id,
                     fileName,
                     insertResult.FileName,
                     deleteResult.Error!.Reason,
@@ -74,7 +74,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
 
             logger.LogDebug(
                 "Upsert moved record to current format: id={Id} oldFile=\"{OldFile}\" file=\"{File}\"",
-                record.Id,
+                recordScope.Id,
                 fileName,
                 insertResult.FileName);
             return insertResult;
@@ -87,7 +87,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
         {
             logger.LogWarning(
                 "Upsert write failed: id={Id} file=\"{File}\" errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
-                record.Id,
+                recordScope.Id,
                 fileName,
                 writeResult.Error.Reason,
                 writeResult.Error.Persistence);
@@ -102,10 +102,10 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
         if (upsertResult == IndexOperationResult.BlockedByAnotherId)
         {
             // Impossible scenario since the file is locked
-            throw new InvalidOperationException($"Failed to upsert record id '{record.Id}' to existing file '{fileName}'.");
+            throw new InvalidOperationException($"Failed to upsert record id '{recordScope.Id}' to existing file '{fileName}'.");
         }
 
-        logger.LogDebug("Upsert applied to current file: id={Id} file=\"{File}\"", record.Id, fileName);
+        logger.LogDebug("Upsert applied to current file: id={Id} file=\"{File}\"", recordScope.Id, fileName);
         return new OperationResult(null, fileName);
     }
 
@@ -172,22 +172,22 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
         CancellationToken cancellationToken)
     {
         HashSet<string>? triedFileNames = null;
-        using var iterator = CreateFileNameIterator(record);
+        using var iterator = CreateFileNameIterator(recordScope.Id, record);
         for (var attempt = 1; ; attempt++)
         {
-            if (!MoveNextFileNameCandidate(record.Id, iterator))
+            if (!MoveNextFileNameCandidate(recordScope.Id, iterator))
             {
-                throw new FileNameGenerationException($"Unable to reserve a file name for record id '{record.Id}'.");
+                throw new FileNameGenerationException($"Unable to reserve a file name for record id '{recordScope.Id}'.");
             }
 
-            var reservedFileName = BuildFileName(record.Id, iterator.Current);
+            var reservedFileName = BuildFileName(recordScope.Id, iterator.Current);
             if (!recordScope.TryReserveFileName(reservedFileName))
             {
                 triedFileNames ??= new HashSet<string>(PathHelper.OSDependedPathComparer);
                 if (!triedFileNames.Add(reservedFileName))
                 {
                     throw new FileNameGenerationException(
-                        $"Unable to reserve a file name for record id '{record.Id}': the generator repeated " +
+                        $"Unable to reserve a file name for record id '{recordScope.Id}': the generator repeated " +
                         $"the file name '{reservedFileName}' at candidate {attempt}.");
                 }
 
@@ -206,7 +206,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
                     recordScope.DeleteFile(reservedFileName);
                     logger.LogWarning(
                         "Upsert write failed: id={Id} file=\"{File}\" errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
-                        record.Id,
+                        recordScope.Id,
                         reservedFileName,
                         writeResult.Error.Reason,
                         writeResult.Error.Persistence);
@@ -216,7 +216,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
                 if (!recordScope.CommitReservedFileName(reservedFileName, writeResult.Fingerprint!.Value, record))
                 {
                     // Impossible scenario since the file is reserved
-                    throw new InvalidOperationException($"Failed to commit reserved file name for record id '{record.Id}'.");
+                    throw new InvalidOperationException($"Failed to commit reserved file name for record id '{recordScope.Id}'.");
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -231,7 +231,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
                 throw;
             }
 
-            logger.LogDebug("Upsert applied to reserved file: id={Id} file=\"{File}\"", record.Id, reservedFileName);
+            logger.LogDebug("Upsert applied to reserved file: id={Id} file=\"{File}\"", recordScope.Id, reservedFileName);
             return new OperationResult(null, reservedFileName);
         }
     }
@@ -267,7 +267,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw while
     /// starting generation.
     /// </exception>
-    private IEnumerator<string> CreateFileNameIterator(TRecord record)
+    private IEnumerator<string> CreateFileNameIterator(TKey id, TRecord record)
     {
         try
         {
@@ -276,7 +276,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
         catch (Exception ex)
         {
             throw new FileNameGenerationException(
-                $"Failed to start file-name generation for record id '{record.Id}'.", ex);
+                $"Failed to start file-name generation for record id '{id}'.", ex);
         }
     }
 

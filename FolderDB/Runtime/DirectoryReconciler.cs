@@ -22,7 +22,7 @@ internal sealed class DirectoryReconciler<TKey, TRecord, TProjection>(
     FileReconciler<TKey, TRecord, TProjection> fileReconciler,
     Action<string, bool> requestFileReconcile,
     ILogger logger)
-    where TRecord : class, IRecord<TKey>
+    where TRecord : class
     where TKey : notnull
 {
     public async Task<RetryDecision> ReconcileAsync(CancellationToken cancellationToken = default)

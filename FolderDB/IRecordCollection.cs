@@ -12,7 +12,7 @@ namespace FolderDB;
 /// <typeparam name="TKey">The type of the record id.</typeparam>
 /// <typeparam name="TRecord">The record type stored in the collection.</typeparam>
 public interface IRecordCollection<in TKey, TRecord>
-    where TRecord : IRecord<TKey>
+    where TRecord : class
 {
     /// <summary>
     /// Asynchronously gets the record with the specified id.
@@ -46,8 +46,7 @@ public interface IRecordCollection<in TKey, TRecord>
     ///
     /// -or-
     ///
-    /// The <see cref="IRecord{TKey}.Id"/> of the provided <paramref name="record"/> is
-    /// <see langword="null"/>.
+    /// The id of the provided <paramref name="record"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
@@ -123,8 +122,7 @@ public interface IRecordCollection<in TKey, TRecord>
     ///
     /// -or-
     ///
-    /// The <see cref="IRecord{TKey}.Id"/> of the provided <paramref name="record"/> is
-    /// <see langword="null"/>.
+    /// The id of the provided <paramref name="record"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.

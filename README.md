@@ -23,7 +23,7 @@ Clone the repository and reference the FolderDB project directly. A NuGet packag
 ```csharp
 using FolderDB;
 
-await using var users = await FolderStore.OpenCollectionAsync<string, User>("data");
+await using var users = await FolderStore.OpenCollectionAsync("data", (User user) => user.Id);
 
 await users.UpsertAsync(new User(
     Id: "alice",
@@ -37,7 +37,7 @@ await users.DeleteAsync("alice");
 public sealed record User(
     string Id,
     string DisplayName,
-    string Email) : IRecord<string>;
+    string Email);
 ```
 
 This creates a database directory, creates a collection directory for `User`, writes a user record as a file, reads it back through the collection API, and then deletes it.

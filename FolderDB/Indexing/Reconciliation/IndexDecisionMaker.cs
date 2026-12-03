@@ -1,19 +1,20 @@
 using System;
 using System.Collections.Generic;
-using FolderDB.Codecs;
 using FolderDB.FileStorage;
 using FolderDB.Indexing.State;
 
 namespace FolderDB.Indexing.Reconciliation;
 
 internal class IndexDecisionMaker<TKey, TRecord, TProjection>
-    where TRecord : IRecord<TKey>
 {
+    private readonly Func<TRecord, TKey> _getKey;
     private readonly IEqualityComparer<TKey> _keyEqualityComparer;
 
-    public IndexDecisionMaker(IEqualityComparer<TKey> keyEqualityComparer)
+    public IndexDecisionMaker(Func<TRecord, TKey> getKey, IEqualityComparer<TKey> keyEqualityComparer)
     {
+        ArgumentNullException.ThrowIfNull(getKey);
         ArgumentNullException.ThrowIfNull(keyEqualityComparer);
+        _getKey = getKey;
         _keyEqualityComparer = keyEqualityComparer;
     }
 
@@ -74,7 +75,7 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
                 : FileReconciliationDecision.UpsertReadError;
         }
 
-        var fileId = readResult.Value.Record.Id;
+        var fileId = _getKey(readResult.Value.Record);
         if (!_keyEqualityComparer.Equals(fileId, indexedState.Record.Id))
         {
             return FileReconciliationDecision.DeleteThenUpsertRecord;

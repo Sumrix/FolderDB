@@ -9,6 +9,6 @@ namespace FolderDB;
 public interface IFolderIndexedRecordCollection<TKey, TRecord, TProjection> :
     IFolderRecordCollection<TKey, TRecord>,
     IIndexedRecordCollection<TKey, TRecord, TProjection>
-    where TRecord : IRecord<TKey>
+    where TRecord : class
 {
 }

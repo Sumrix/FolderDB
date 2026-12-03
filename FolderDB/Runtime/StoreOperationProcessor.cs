@@ -22,7 +22,7 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     FileReconciler<TKey, TRecord, TProjection> fileReconciler,
     Action<string, bool> requestFileReconcile,
     ILogger<StoreOperationProcessor<TKey, TRecord, TProjection>>? logger)
-    where TRecord : class, IRecord<TKey>
+    where TRecord : class
     where TKey : notnull
 {
     private readonly ILogger<StoreOperationProcessor<TKey, TRecord, TProjection>> _logger =
@@ -50,8 +50,7 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     ///
     /// -or-
     ///
-    /// The <see cref="IRecord{TKey}.Id"/> of the provided <paramref name="record"/> is
-    /// <see langword="null"/>.
+    /// The id of the provided <paramref name="record"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
@@ -134,12 +133,13 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
         }
 
         var record = readResult.Value.Record;
-        if (!context.KeyEqualityComparer.Equals(record.Id, id))
+        var actualId = context.GetKey(record);
+        if (!context.KeyEqualityComparer.Equals(actualId, id))
         {
             _logger.LogDebug(
                 "Get found file assigned to another id: expectedId={ExpectedId} actualId={ActualId} file=\"{File}\" retryDecision={RetryDecision}",
                 id,
-                record.Id,
+                actualId,
                 fileName,
                 retryDecision);
             return new ReadResult<TRecord>(null, null, fileName);
@@ -154,8 +154,7 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     ///
     /// -or-
     ///
-    /// The <see cref="IRecord{TKey}.Id"/> of the provided <paramref name="record"/> is
-    /// <see langword="null"/>.
+    /// The id of the provided <paramref name="record"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
@@ -177,11 +176,12 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     public async Task<OperationResult> TryUpsertAsync(TRecord record, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(record);
-        ArgumentNullException.ThrowIfNull(record.Id);
+        var id = context.GetKey(record);
+        ArgumentNullException.ThrowIfNull(id);
 
         using var _ = _logger.BeginMethodScope();
         using var sharedIndexScope = await index.EnterSharedScopeAsync(cancellationToken);
-        using var recordScope = await sharedIndexScope.LockRecordAsync(record.Id, cancellationToken);
+        using var recordScope = await sharedIndexScope.LockRecordAsync(id, cancellationToken);
 
         return await writer.UpsertAsync(recordScope, record, cancellationToken);
     }

@@ -8,6 +8,7 @@ namespace FolderDB.Runtime;
 public sealed class CollectionContext<TKey, TRecord, TProjection>
 {
     public required string Name { get; init; }
+    public required Func<TRecord, TKey> GetKey { get; init; }
     public required IComparer<TKey> KeyComparer { get; init; }
     public required IEqualityComparer<TKey> KeyEqualityComparer { get; init; }
     public required Func<TRecord, IEnumerable<string>> FileNameGenerator { get; init; }

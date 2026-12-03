@@ -21,7 +21,7 @@ namespace FolderDB;
 /// <typeparam name="TProjection">The type of the indexed projection of a record.</typeparam>
 public class CollectionDefinition<TKey, TRecord, TProjection> : CollectionDefinition<TKey, TRecord>, ICollectionDefinition
     where TProjection : notnull
-    where TRecord : class, IRecord<TKey>
+    where TRecord : class
     where TKey : notnull
 {
     private Func<TRecord, TProjection> _projection = null!;

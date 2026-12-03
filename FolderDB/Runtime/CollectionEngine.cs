@@ -23,7 +23,7 @@ namespace FolderDB.Runtime;
 public class CollectionEngine<TKey, TRecord, TProjection> :
     ICollectionEngine,
     IIndexedRecordCollection<TKey, TRecord, TProjection>
-    where TRecord : class, IRecord<TKey>
+    where TRecord : class
     where TKey : notnull
 {
     private readonly string _collectionPath;
@@ -205,8 +205,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     ///
     /// -or-
     ///
-    /// The <see cref="IRecord{TKey}.Id"/> of the provided <paramref name="record"/> is
-    /// <see langword="null"/>.
+    /// The id of the provided <paramref name="record"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
@@ -248,8 +247,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     ///
     /// -or-
     ///
-    /// The <see cref="IRecord{TKey}.Id"/> of the provided <paramref name="record"/> is
-    /// <see langword="null"/>.
+    /// The id of the provided <paramref name="record"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.

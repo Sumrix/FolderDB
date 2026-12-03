@@ -6,6 +6,6 @@ namespace FolderDB;
 /// <typeparam name="TKey">The type of the record id.</typeparam>
 /// <typeparam name="TRecord">The record type stored in the collection.</typeparam>
 public interface IFolderRecordCollection<TKey, TRecord> : IRecordCollection<TKey, TRecord>, IFolderStore
-    where TRecord : IRecord<TKey>
+    where TRecord : class
 {
 }

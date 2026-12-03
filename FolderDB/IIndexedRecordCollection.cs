@@ -9,7 +9,7 @@ namespace FolderDB;
 /// <typeparam name="TRecord">The record type stored in the collection.</typeparam>
 /// <typeparam name="TProjection">The projection type the collection was defined with.</typeparam>
 public interface IIndexedRecordCollection<TKey, TRecord, TProjection> : IRecordCollection<TKey, TRecord>
-    where TRecord : IRecord<TKey>
+    where TRecord : class
 {
     /// <summary>
     /// Gets a collection containing the indexed projection of each record in the collection.

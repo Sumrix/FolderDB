@@ -23,6 +23,7 @@ public class StoreOperationProcessorTests
         TestsJsonContext.Default.String,
         TestsJsonContext.Default.String)
     {
+        Key = record => record.Id,
         Projection = record => record.Value
     };
 

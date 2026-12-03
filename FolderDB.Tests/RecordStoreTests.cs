@@ -228,7 +228,7 @@ public sealed class RecordStoreTests : IDisposable
     private Task<string> WriteRecordAsync<T>(string fileName, T record, int? schemaVersion)
         => TestFiles.WriteAsync(Path.Combine(_directory, fileName), record, schemaVersion);
 
-    private sealed record SnakeCaseRecord(string Id, string DisplayValue) : IRecord<string>;
+    private sealed record SnakeCaseRecord(string Id, string DisplayValue);
 
     private sealed record LegacyMigrationRecord(string Id, string Value);
 }

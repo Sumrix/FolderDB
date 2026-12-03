@@ -11,7 +11,7 @@ namespace FolderDB.Indexing.Reconciliation;
 internal class FileUpdateDecisionExecutor<TKey, TRecord, TProjection>(
     IndexedRecordWriter<TKey, TRecord, TProjection> writer)
     where TKey : notnull
-    where TRecord : class, IRecord<TKey>
+    where TRecord : class
 {
     public async Task<OperationResult> ExecuteAsync(
         FileUpdateDecision decision,

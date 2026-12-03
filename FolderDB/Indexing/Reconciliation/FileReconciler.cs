@@ -25,10 +25,10 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
     CollectionIndex<TKey, TRecord, TProjection> index,
     ILogger<FileReconciler<TKey, TRecord, TProjection>> logger)
     where TKey : notnull
-    where TRecord : class, IRecord<TKey>
+    where TRecord : class
 {
     private readonly IndexDecisionMaker<TKey, TRecord, TProjection> _indexDecisionMaker =
-        new(context.KeyEqualityComparer);
+        new(context.GetKey, context.KeyEqualityComparer);
 
     private readonly FileUpdateDecisionMaker<TKey, TRecord, TProjection>? _fileUpdateDecisionMaker =
         context.Schema.CurrentSchemaVersion is { } currentSchemaVersion
@@ -172,6 +172,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             fileUpdateIntent,
             readResult.Fingerprint,
             readResult,
+            GetDiskId(readResult),
             indexedState);
 
         return ExecutePassAsync(
@@ -317,7 +318,8 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
 
         if (!indexDecision.RequiresRead && fileUpdateIntent != FileUpdateIntent.ReadFile)
         {
-            return new(indexDecision, fileUpdateIntent, fingerprint, readCache ?? default, indexedState);
+            var cachedResult = readCache ?? default;
+            return new(indexDecision, fileUpdateIntent, fingerprint, cachedResult, GetDiskId(cachedResult), indexedState);
         }
 
         var readResult = await ReadFile(path, readCache, fingerprint, fileName, cancellationToken);
@@ -325,7 +327,14 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         indexDecision = _indexDecisionMaker.MakePostReadDecision(readResult, indexedState);
         fileUpdateIntent = _fileUpdateDecisionMaker?.MakePostReadIntent(readResult);
 
-        return new(indexDecision, fileUpdateIntent, readResult.Fingerprint, readResult, indexedState);
+        return new(indexDecision, fileUpdateIntent, readResult.Fingerprint, readResult, GetDiskId(readResult), indexedState);
+    }
+
+    private Option<TKey> GetDiskId(FileReadResult<RecordReadResult<TRecord>> readResult)
+    {
+        return readResult.IsSuccess
+            ? Option<TKey>.Some(context.GetKey(readResult.Value.Record))
+            : Option<TKey>.None;
     }
 
     private async Task<FileReadResult<RecordReadResult<TRecord>>> ReadFile(
@@ -370,7 +379,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             "File read: file=\"{File}\" fingerprint=\"{Fingerprint}\" diskId={DiskId} sourceSchemaVersion={SourceSchemaVersion} targetSchemaVersion={TargetSchemaVersion} errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
             fileName,
             readResult.Fingerprint,
-            readResult.IsSuccess ? readResult.Value.Record.Id : null,
+            GetDiskId(readResult).ToObject(),
             readResult.IsSuccess ? readResult.Value.SourceSchemaVersion : null,
             readResult.IsSuccess ? readResult.Value.TargetSchemaVersion : null,
             readResult.Error?.Reason,
@@ -430,14 +439,11 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         FileUpdateIntent? FileUpdateIntent,
         FileFingerprint Fingerprint,
         FileReadResult<RecordReadResult<TRecord>> ReadResult,
+        Option<TKey> DiskId,
         IReadOnlyFileIndexState<TKey, TProjection>? IndexedState)
     {
         public Option<TKey> IndexedId { get; } = IndexedState is not null
             ? Option<TKey>.Some(IndexedState.Record.Id)
-            : Option<TKey>.None;
-
-        public Option<TKey> DiskId { get; } = ReadResult.IsSuccess
-            ? Option<TKey>.Some(ReadResult.Value.Record.Id)
             : Option<TKey>.None;
 
         public bool IsComplete =>

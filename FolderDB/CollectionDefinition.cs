@@ -19,11 +19,12 @@ namespace FolderDB;
 /// <typeparam name="TKey">The type of the record id.</typeparam>
 /// <typeparam name="TRecord">The record type stored in the collection.</typeparam>
 public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
-    where TRecord : class, IRecord<TKey>
+    where TRecord : class
     where TKey : notnull
 {
     private string? _name;
     private RecordSchema<TRecord> _schema;
+    private Func<TRecord, TKey> _key = null!;
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The value is empty.</exception>
@@ -43,6 +44,21 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
 
     /// <inheritdoc/>
     public Type RecordType => typeof(TRecord);
+
+    /// <summary>
+    /// Gets or sets the delegate that returns the id of a record.
+    /// </summary>
+    /// <returns>The delegate that returns the id of a record.</returns>
+    /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    public required Func<TRecord, TKey> Key
+    {
+        get => _key;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _key = value;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the comparer that orders record ids.
@@ -177,12 +193,15 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
         Func<TRecord, TProjection> projection,
         JsonTypeInfo<TProjection> projectionTypeInfo)
     {
+        var key = Key;
+
         return new CollectionContext<TKey, TRecord, TProjection>
         {
             Name = Name ?? typeof(TRecord).Name,
+            GetKey = key,
             KeyComparer = KeyComparer ?? Comparer<TKey>.Default,
             KeyEqualityComparer = KeyEqualityComparer ?? EqualityComparer<TKey>.Default,
-            FileNameGenerator = FileNames ?? DefaultFileNaming,
+            FileNameGenerator = FileNames ?? (record => DefaultFileNaming(key(record))),
             CreateProjection = projection,
             Schema = Schema,
             KeyTypeInfo = KeyTypeInfo,
@@ -190,13 +209,13 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
         };
     }
 
-    private static IEnumerable<string> DefaultFileNaming(TRecord record)
+    private static IEnumerable<string> DefaultFileNaming(TKey id)
     {
-        var fileName = record.Id?.ToString();
+        var fileName = id.ToString();
         if (string.IsNullOrWhiteSpace(fileName))
         {
             throw new InvalidOperationException(
-                $"Generated file name for record with id '{record.Id}' is null or whitespace.");
+                $"Generated file name for record with id '{id}' is null or whitespace.");
         }
 
         yield return fileName;

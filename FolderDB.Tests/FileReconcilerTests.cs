@@ -446,6 +446,7 @@ public class FileReconcilerTests
             Directory.CreateDirectory(collectionPath);
 
             var context = TestCollectionContext.Create<string, TestRecord, string>(
+                static record => record.Id,
                 static record => record.Value,
                 static record => [record.Id],
                 StringComparer.OrdinalIgnoreCase,

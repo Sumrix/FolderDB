@@ -64,6 +64,7 @@ internal sealed class ReconcilerHarness : IAsyncDisposable
         var indexPath = Path.Combine(rootPath, "index-state.json");
         Directory.CreateDirectory(collectionPath);
         var collection = TestCollectionContext.Create<string, TestRecord, string>(
+            static record => record.Id,
             static value => value.Value,
             static record => [record.Id],
             StringComparer.Ordinal,

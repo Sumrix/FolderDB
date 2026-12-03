@@ -34,6 +34,9 @@ public sealed class IndexedCollectionTests
         return new CollectionDefinition<string, PlainTestRecord>(
             RecordSchema.WithoutVersioning(
                 JsonCodec.CreateFormat(TestsJsonContext.Default.PlainTestRecord)),
-            TestsJsonContext.Default.String);
+            TestsJsonContext.Default.String)
+        {
+            Key = record => record.Id
+        };
     }
 }

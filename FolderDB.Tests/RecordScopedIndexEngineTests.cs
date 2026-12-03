@@ -19,6 +19,7 @@ public class RecordScopedIndexEngineTests : IDisposable
 {
     private static readonly CollectionContext<string, TestRecord, string> _stringCollection =
         TestCollectionContext.Create<string, TestRecord, string>(
+            static record => record.Id,
             static value => value.Value,
             static record => [record.Id],
             StringComparer.Ordinal,
@@ -34,6 +35,7 @@ public class RecordScopedIndexEngineTests : IDisposable
 
     private static readonly CollectionContext<string, TestRecord, NoProjection> _noProjectionCollection =
         TestCollectionContext.Create<string, TestRecord, NoProjection>(
+            static record => record.Id,
             static _ => default,
             static record => [record.Id],
             StringComparer.Ordinal,
