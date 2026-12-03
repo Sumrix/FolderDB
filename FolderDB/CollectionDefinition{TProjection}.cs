@@ -108,10 +108,23 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : ICollectionDefin
         }
     }
 
+    /// <summary>
+    /// Gets the JSON contract metadata used to store record ids in the index file.
+    /// </summary>
+    /// <returns>The JSON contract metadata of the record id type.</returns>
     public JsonTypeInfo<TKey> KeyTypeInfo { get; }
 
+    /// <summary>
+    /// Gets the JSON contract metadata used to store projections in the index file.
+    /// </summary>
+    /// <returns>The JSON contract metadata of the projection type.</returns>
     public JsonTypeInfo<TProjection> ProjectionTypeInfo { get; }
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CollectionDefinition{TKey, TRecord, TProjection}"/> class
+    /// for records that do not use schema versions, with the default format.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Reflection-based serialization is disabled.</exception>
     [RequiresUnreferencedCode("Uses reflection-based resolver via populateMissingResolver.")]
     [RequiresDynamicCode("May require runtime code generation for reflection-based serialization.")]
     public CollectionDefinition()
@@ -122,6 +135,17 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : ICollectionDefin
     {
     }
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CollectionDefinition{TKey, TRecord, TProjection}"/> class
+    /// with the specified schema and JSON contract metadata.
+    /// </summary>
+    /// <param name="schema">The schema of the records.</param>
+    /// <param name="keyTypeInfo">The JSON contract metadata used to store record ids in the index file.</param>
+    /// <param name="projectionTypeInfo">The JSON contract metadata used to store projections in the index file.</param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="schema"/>, <paramref name="keyTypeInfo"/>, or <paramref name="projectionTypeInfo"/>
+    /// is <see langword="null"/>.
+    /// </exception>
     public CollectionDefinition(
         RecordSchema<TRecord> schema,
         JsonTypeInfo<TKey> keyTypeInfo,
