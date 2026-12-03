@@ -64,7 +64,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     }
 
     /// <exception cref="ArgumentNullException">
-    /// <paramref name="definition"/> or <paramref name="storeContext"/> is null.
+    /// <paramref name="collectionContext"/> or <paramref name="storeContext"/> is null.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// No registered codec handles the format of one of the schema versions.
@@ -79,24 +79,22 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     internal static async Task<CollectionEngine<TKey, TRecord, TProjection>> StartAsync(
         string collectionPath,
         string indexFilePath,
-        CollectionDefinition<TKey, TRecord, TProjection> definition,
+        CollectionContext<TKey, TRecord, TProjection> collectionContext,
         StoreContext storeContext,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(collectionContext);
         ArgumentNullException.ThrowIfNull(storeContext);
 
         var storage = storeContext.FileStore;
         var retryScheduler = storeContext.RetryScheduler;
-        var name = definition.Name ?? typeof(TRecord).Name;
-        var loggerFactory = storeContext.LoggerFactory.CreateCollectionScopedLoggerFactory(name);
+        var loggerFactory = storeContext.LoggerFactory.CreateCollectionScopedLoggerFactory(collectionContext.Name);
 
         var log = loggerFactory.CreateLogger<CollectionEngine<TKey, TRecord, TProjection>>();
         using var _ = log.BeginMethodScope();
 
         Directory.CreateDirectory(collectionPath);
 
-        var collectionContext = CreateCollectionContext(name, definition);
         var schema = new ResolvedRecordSchema<TRecord>(collectionContext.Schema, storeContext.Codecs);
         var rawStore = new RecordStore<TKey, TRecord>(schema, storage);
         var operationStore = new RecordStore<TKey, TRecord>(
@@ -165,23 +163,6 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
         return collectionEngine;
     }
 
-    internal static CollectionContext<TKey, TRecord, TProjection> CreateCollectionContext(
-        string name,
-        CollectionDefinition<TKey, TRecord, TProjection> definition)
-    {
-        return new CollectionContext<TKey, TRecord, TProjection>
-        {
-            Name = name,
-            KeyComparer = definition.KeyComparer ?? Comparer<TKey>.Default,
-            KeyEqualityComparer = definition.KeyEqualityComparer ?? EqualityComparer<TKey>.Default,
-            FileNameGenerator = definition.FileNames ?? DefaultFileNaming,
-            CreateProjection = definition.Projection,
-            Schema = definition.Schema,
-            KeyTypeInfo = definition.KeyTypeInfo,
-            ProjectionTypeInfo = definition.ProjectionTypeInfo,
-        };
-    }
-
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     private static async Task<CollectionIndex<TKey, TRecord, TProjection>> CreateIndexAsync(
         string indexFilePath,
@@ -228,7 +209,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     /// <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord, TProjection}.FileNames"/> threw.
+    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
     ///
     /// -or-
     ///
@@ -271,7 +252,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     /// <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord, TProjection}.FileNames"/> threw.
+    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
     ///
     /// -or-
     ///
@@ -353,17 +334,5 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
 
         file = null;
         return false;
-    }
-
-    private static IEnumerable<string> DefaultFileNaming(TRecord record)
-    {
-        var fileName = record.Id?.ToString();
-        if (string.IsNullOrWhiteSpace(fileName))
-        {
-            throw new InvalidOperationException(
-                $"Generated file name for record with id '{record.Id}' is null or whitespace.");
-        }
-
-        yield return fileName;
     }
 }

@@ -205,7 +205,8 @@ public class FolderStore : IFolderStore
         where TRecord : class, IRecord<TKey>
         where TKey : notnull
     {
-        return await StoreFactory.OpenCollectionAsync(path, definition, options, cancellationToken);
+        ArgumentNullException.ThrowIfNull(definition);
+        return await definition.OpenCollectionAsync(path, options, cancellationToken);
     }
 
     /// <summary>
@@ -353,10 +354,11 @@ public class FolderStore : IFolderStore
         CollectionDefinition<TKey, TRecord, TProjection> definition,
         StoreOptions? options = null,
         CancellationToken cancellationToken = default)
+        where TProjection : notnull
         where TRecord : class, IRecord<TKey>
         where TKey : notnull
     {
-        return await StoreFactory.OpenCollectionAsync(path, definition, options, cancellationToken);
+        return await StoreFactory.OpenCollectionAsync<TKey, TRecord, TProjection>(path, definition, options, cancellationToken);
     }
 
     /// <summary>

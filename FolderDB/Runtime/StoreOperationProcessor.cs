@@ -54,7 +54,7 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     /// <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord, TProjection}.FileNames"/> threw.
+    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
     ///
     /// -or-
     ///
@@ -158,7 +158,7 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     /// <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord, TProjection}.FileNames"/> threw.
+    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
     ///
     /// -or-
     ///

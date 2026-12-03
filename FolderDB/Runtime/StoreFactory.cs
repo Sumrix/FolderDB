@@ -189,7 +189,7 @@ internal sealed class StoreFactory
     /// </remarks>
     public static async Task<FolderIndexedRecordCollection<TKey, TRecord, TProjection>> OpenCollectionAsync<TKey, TRecord, TProjection>(
         string path,
-        CollectionDefinition<TKey, TRecord, TProjection> definition,
+        CollectionDefinition<TKey, TRecord> definition,
         StoreOptions? options,
         CancellationToken cancellationToken)
         where TRecord : class, IRecord<TKey>
@@ -214,7 +214,7 @@ internal sealed class StoreFactory
 
             var collectionPath = Path.Combine(factory.RootPath, directoryName);
 
-            collectionEngine = await factory.StartEngineAsync(
+            collectionEngine = (CollectionEngine<TKey, TRecord, TProjection>)await factory.StartEngineAsync(
                 definition,
                 collectionPath,
                 factory.GetIndexFilePath(directoryName),
@@ -301,29 +301,6 @@ internal sealed class StoreFactory
         }
 
         return collectionEngine;
-    }
-
-    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    /// <remarks>
-    /// Also exceptions from:
-    /// <see cref="Directory.CreateDirectory(string)"/>,
-    /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
-    /// <see cref="PathWatcher.EnableRaisingEvents"/>.
-    /// </remarks>
-    private Task<CollectionEngine<TKey, TRecord, TProjection>> StartEngineAsync<TKey, TRecord, TProjection>(
-        CollectionDefinition<TKey, TRecord, TProjection> collectionDefinition,
-        string collectionPath,
-        string indexFilePath,
-        CancellationToken cancellationToken)
-        where TRecord : class, IRecord<TKey>
-        where TKey : notnull
-    {
-        return CollectionEngine<TKey, TRecord, TProjection>.StartAsync(
-            collectionPath,
-            indexFilePath,
-            collectionDefinition,
-            _context,
-            cancellationToken);
     }
 
     private static StoreContext CreateContext(StoreOptions options)

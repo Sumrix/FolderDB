@@ -19,79 +19,12 @@ namespace FolderDB;
 /// <typeparam name="TKey">The type of the record id.</typeparam>
 /// <typeparam name="TRecord">The record type stored in the collection.</typeparam>
 /// <typeparam name="TProjection">The type of the indexed projection of a record.</typeparam>
-public class CollectionDefinition<TKey, TRecord, TProjection> : ICollectionDefinition
+public class CollectionDefinition<TKey, TRecord, TProjection> : CollectionDefinition<TKey, TRecord>, ICollectionDefinition
+    where TProjection : notnull
     where TRecord : class, IRecord<TKey>
     where TKey : notnull
 {
-    private string? _name;
-    private RecordSchema<TRecord> _schema;
     private Func<TRecord, TProjection> _projection = null!;
-
-    /// <inheritdoc/>
-    /// <exception cref="ArgumentException">The value is empty.</exception>
-    public string? Name
-    {
-        get => _name;
-        set
-        {
-            if (value is not null)
-            {
-                ArgumentException.ThrowIfNullOrEmpty(value);
-            }
-
-            _name = value;
-        }
-    }
-
-    /// <inheritdoc/>
-    public Type RecordType => typeof(TRecord);
-
-    /// <summary>
-    /// Gets or sets the comparer that orders record ids.
-    /// </summary>
-    /// <returns>The comparer that orders record ids.</returns>
-    public IComparer<TKey>? KeyComparer { get; set; }
-
-    /// <summary>
-    /// Gets or sets the comparer that decides whether two record ids are the same.
-    /// </summary>
-    /// <returns>The comparer that decides whether two record ids are the same.</returns>
-    public IEqualityComparer<TKey>? KeyEqualityComparer { get; set; }
-
-    /// <summary>
-    /// Gets or sets the generator that proposes file names for a record, in the order they are tried.
-    /// </summary>
-    /// <returns>The generator that proposes file names for a record.</returns>
-    /// <remarks>
-    /// <para>
-    /// A candidate is a file name without an extension, which the collection appends. It must not be
-    /// <see langword="null"/>, empty, or consist only of white-space characters, must not be too
-    /// long for a file name, and must not contain any of the characters returned by
-    /// <see cref="Path.GetInvalidFileNameChars"/>.
-    /// </para>
-    /// <para>
-    /// Candidates are enumerated lazily. The next one is taken when a name is already taken by
-    /// another record; running out of candidates fails the operation. A repeated candidate fails
-    /// the operation.
-    /// </para>
-    /// </remarks>
-    public Func<TRecord, IEnumerable<string>>? FileNames { get; set; }
-
-    /// <summary>
-    /// Gets or sets the schema that describes the upgrades between versions of the collection's records,
-    /// and the format of each version.
-    /// </summary>
-    /// <returns>The schema of the records.</returns>
-    /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
-    public RecordSchema<TRecord> Schema
-    {
-        get => _schema;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            _schema = value;
-        }
-    }
 
     /// <summary>
     /// Gets or sets the delegate that produces the indexed projection of a record.
@@ -107,12 +40,6 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : ICollectionDefin
             _projection = value;
         }
     }
-
-    /// <summary>
-    /// Gets the JSON contract metadata used to store record ids in the index file.
-    /// </summary>
-    /// <returns>The JSON contract metadata of the record id type.</returns>
-    public JsonTypeInfo<TKey> KeyTypeInfo { get; }
 
     /// <summary>
     /// Gets the JSON contract metadata used to store projections in the index file.
@@ -150,13 +77,10 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : ICollectionDefin
         RecordSchema<TRecord> schema,
         JsonTypeInfo<TKey> keyTypeInfo,
         JsonTypeInfo<TProjection> projectionTypeInfo)
+        : base(schema, keyTypeInfo)
     {
-        ArgumentNullException.ThrowIfNull(schema);
-        ArgumentNullException.ThrowIfNull(keyTypeInfo);
         ArgumentNullException.ThrowIfNull(projectionTypeInfo);
 
-        _schema = schema;
-        KeyTypeInfo = keyTypeInfo;
         ProjectionTypeInfo = projectionTypeInfo;
     }
 
@@ -177,8 +101,22 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : ICollectionDefin
         return await CollectionEngine<TKey, TRecord, TProjection>.StartAsync(
             collectionPath,
             indexFilePath,
-            this,
+            CreateContext(),
             storeContext,
             cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    internal override async Task<IFolderRecordCollection<TKey, TRecord>> OpenCollectionAsync(
+        string path,
+        StoreOptions? options,
+        CancellationToken cancellationToken)
+    {
+        return await StoreFactory.OpenCollectionAsync<TKey, TRecord, TProjection>(path, this, options, cancellationToken);
+    }
+
+    internal CollectionContext<TKey, TRecord, TProjection> CreateContext()
+    {
+        return CreateContext(Projection, ProjectionTypeInfo);
     }
 }

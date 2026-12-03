@@ -24,7 +24,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
     where TKey : notnull
 {
     /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord, TProjection}.FileNames"/> threw.
+    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
     ///
     /// -or-
     ///
@@ -150,7 +150,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
     }
 
     /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord, TProjection}.FileNames"/> threw.
+    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
     ///
     /// -or-
     ///
@@ -264,7 +264,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
     }
 
     /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord, TProjection}.FileNames"/> threw while
+    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw while
     /// starting generation.
     /// </exception>
     private IEnumerator<string> CreateFileNameIterator(TRecord record)
@@ -281,7 +281,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
     }
 
     /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord, TProjection}.FileNames"/> threw while
+    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw while
     /// producing the next candidate.
     /// </exception>
     private static bool MoveNextFileNameCandidate(TKey id, IEnumerator<string> iterator)

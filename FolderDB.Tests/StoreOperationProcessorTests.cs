@@ -427,7 +427,7 @@ public class StoreOperationProcessorTests
             var collectionPath = Path.Combine(rootPath, "collection");
             var indexPath = Path.Combine(rootPath, "index-state.json");
             Directory.CreateDirectory(collectionPath);
-            var context = CollectionEngine<string, TestRecord, string>.CreateCollectionContext(nameof(TestRecord), definition);
+            var context = definition.CreateContext();
             var persistence = TestCollectionContext.CreateJsonIndexPersistence(
                 context.KeyTypeInfo,
                 context.ProjectionTypeInfo,

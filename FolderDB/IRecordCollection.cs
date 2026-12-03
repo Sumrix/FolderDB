@@ -50,7 +50,7 @@ public interface IRecordCollection<in TKey, TRecord>
     /// <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord, TProjection}.FileNames"/> threw.
+    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
     ///
     /// -or-
     ///
@@ -127,7 +127,7 @@ public interface IRecordCollection<in TKey, TRecord>
     /// <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord, TProjection}.FileNames"/> threw.
+    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
     ///
     /// -or-
     ///
