@@ -16,7 +16,7 @@ namespace FolderDB;
 /// <summary>
 /// Defines a collection to be opened with <see cref="FolderStore"/>.
 /// </summary>
-/// <typeparam name="TKey">The type of the record id.</typeparam>
+/// <typeparam name="TKey">The type of the record key.</typeparam>
 /// <typeparam name="TRecord">The record type stored in the collection.</typeparam>
 public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
     where TRecord : class
@@ -46,9 +46,9 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
     public Type RecordType => typeof(TRecord);
 
     /// <summary>
-    /// Gets or sets the delegate that returns the id of a record.
+    /// Gets or sets the delegate that returns the key of a record.
     /// </summary>
-    /// <returns>The delegate that returns the id of a record.</returns>
+    /// <returns>The delegate that returns the key of a record.</returns>
     /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
     public required Func<TRecord, TKey> Key
     {
@@ -61,15 +61,15 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
     }
 
     /// <summary>
-    /// Gets or sets the comparer that orders record ids.
+    /// Gets or sets the comparer that orders record keys.
     /// </summary>
-    /// <returns>The comparer that orders record ids.</returns>
+    /// <returns>The comparer that orders record keys.</returns>
     public IComparer<TKey>? KeyComparer { get; set; }
 
     /// <summary>
-    /// Gets or sets the comparer that decides whether two record ids are the same.
+    /// Gets or sets the comparer that decides whether two record keys are the same.
     /// </summary>
-    /// <returns>The comparer that decides whether two record ids are the same.</returns>
+    /// <returns>The comparer that decides whether two record keys are the same.</returns>
     public IEqualityComparer<TKey>? KeyEqualityComparer { get; set; }
 
     /// <summary>
@@ -108,9 +108,9 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
     }
 
     /// <summary>
-    /// Gets the JSON contract metadata used to store record ids in the index file.
+    /// Gets the JSON contract metadata used to store record keys in the index file.
     /// </summary>
-    /// <returns>The JSON contract metadata of the record id type.</returns>
+    /// <returns>The JSON contract metadata of the record key type.</returns>
     public JsonTypeInfo<TKey> KeyTypeInfo { get; }
 
     /// <summary>
@@ -132,7 +132,7 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
     /// with the specified schema and JSON contract metadata.
     /// </summary>
     /// <param name="schema">The schema of the records.</param>
-    /// <param name="keyTypeInfo">The JSON contract metadata used to store record ids in the index file.</param>
+    /// <param name="keyTypeInfo">The JSON contract metadata used to store record keys in the index file.</param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="schema"/> or <paramref name="keyTypeInfo"/> is <see langword="null"/>.
     /// </exception>
@@ -209,13 +209,13 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
         };
     }
 
-    private static IEnumerable<string> DefaultFileNaming(TKey id)
+    private static IEnumerable<string> DefaultFileNaming(TKey key)
     {
-        var fileName = id.ToString();
+        var fileName = key.ToString();
         if (string.IsNullOrWhiteSpace(fileName))
         {
             throw new InvalidOperationException(
-                $"Generated file name for record with id '{id}' is null or whitespace.");
+                $"Generated file name for record with key '{key}' is null or whitespace.");
         }
 
         yield return fileName;

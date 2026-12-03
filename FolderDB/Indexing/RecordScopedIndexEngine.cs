@@ -27,7 +27,7 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
     public IReadOnlyDictionary<TKey, IReadOnlyRecordIndexState<TKey, TProjection>> Records { get; }
     public IReadOnlyDictionary<string, IReadOnlyFileIndexState<TKey, TProjection>> Files { get; }
     public AsyncReaderWriterLock Barrier { get; } = new();
-    public StripedAsyncLock<TKey> IdLocks { get; }
+    public StripedAsyncLock<TKey> KeyLocks { get; }
 
     private RecordScopedIndexEngine(
         string indexPath,
@@ -42,7 +42,7 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
         _context = context;
         _logger = logger;
 
-        IdLocks = new StripedAsyncLock<TKey>(128, context.KeyEqualityComparer);
+        KeyLocks = new StripedAsyncLock<TKey>(128, context.KeyEqualityComparer);
         Records = new CovariantReadOnlyDictionary<TKey, RecordIndexState<TKey, TProjection>, IReadOnlyRecordIndexState<TKey, TProjection>>(_indexState.Records);
         Files = new CovariantReadOnlyDictionary<string, FileIndexState<TKey, TProjection>, IReadOnlyFileIndexState<TKey, TProjection>>(_indexState.Files);
         
@@ -104,22 +104,22 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
     }
     
     public IndexOperationResult Upsert(
-        TKey id,
+        TKey key,
         string fileName,
         FileFingerprint fingerprint,
         int? schemaVersion,
         TRecord record)
     {
-        return Upsert(id, fileName, fingerprint, schemaVersion, record, null);
+        return Upsert(key, fileName, fingerprint, schemaVersion, record, null);
     }
 
-    public IndexOperationResult Upsert(TKey id, string fileName, FileFingerprint fingerprint, FileErrorInfo errorInfo)
+    public IndexOperationResult Upsert(TKey key, string fileName, FileFingerprint fingerprint, FileErrorInfo errorInfo)
     {
-        return Upsert(id, fileName, fingerprint, null, null, errorInfo);
+        return Upsert(key, fileName, fingerprint, null, null, errorInfo);
     }
 
     private IndexOperationResult Upsert(
-        TKey id,
+        TKey key,
         string fileName,
         FileFingerprint fingerprint,
         int? schemaVersion,
@@ -128,10 +128,10 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
     {
         using var _ = _logger.BeginMethodScope();
 
-        var recordState = GetOrCreateRecord(id, out var recordIsNew);
+        var recordState = GetOrCreateRecord(key, out var recordIsNew);
         if (!recordIsNew && recordState.Files.TryGetValue(fileName, out var ownedFile))
         {
-            return UpdateExistingFile(id, fileName, fingerprint, schemaVersion, record, errorInfo, ownedFile);
+            return UpdateExistingFile(key, fileName, fingerprint, schemaVersion, record, errorInfo, ownedFile);
         }
 
         var fileState = CreateFileState(recordState, fingerprint, schemaVersion, record, errorInfo);
@@ -142,32 +142,32 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
             recordState.RecalculateCurrent();
             if (recordIsNew)
             {
-                _indexState.Records[recordState.Id] = recordState;
+                _indexState.Records[recordState.Key] = recordState;
             }
 
-            _logger.LogDebug("Added: file=\"{File}\" id={Id} status={Status} indexedRecords={IndexedRecords}",
-                fileName, id, fileState.Status, _indexState.Records.Count);
+            _logger.LogDebug("Added: file=\"{File}\" key={Key} status={Status} indexedRecords={IndexedRecords}",
+                fileName, key, fileState.Status, _indexState.Records.Count);
             _autoSaver.MarkDirty();
 
             return IndexOperationResult.Applied;
         }
 
-        if (_context.KeyEqualityComparer.Equals(fileState.Record.Id, id))
+        if (_context.KeyEqualityComparer.Equals(fileState.Record.Key, key))
         {
             throw new InvalidOperationException(
-                $"Index invariant violation, same id has different record states: id={id} file=\"{fileName}\"");
+                $"Index invariant violation, same key has different record states: key={key} file=\"{fileName}\"");
         }
 
-        _logger.LogTrace("Upsert failed, file already exists with different id: id={Id} file=\"{File}\" existingId={ExistingId}",
-            id, fileName, fileState.Record.Id);
-        return IndexOperationResult.BlockedByAnotherId;
+        _logger.LogTrace("Upsert failed, file already exists with different key: key={Key} file=\"{File}\" existingKey={ExistingKey}",
+            key, fileName, fileState.Record.Key);
+        return IndexOperationResult.BlockedByAnotherKey;
     }
 
-    public bool TryReserveFileName(TKey id, string fileName)
+    public bool TryReserveFileName(TKey key, string fileName)
     {
         using var _ = _logger.BeginMethodScope();
 
-        var recordState = GetOrCreateRecord(id, out var recordIsNew);
+        var recordState = GetOrCreateRecord(key, out var recordIsNew);
         var fileState = new FileIndexState<TKey, TProjection>
         {
             Record = recordState,
@@ -187,20 +187,20 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
         recordState.RecalculateCurrent();
         if (recordIsNew)
         {
-            _indexState.Records[recordState.Id] = recordState;
+            _indexState.Records[recordState.Key] = recordState;
         }
 
-        _logger.LogDebug("Reserved file name: id={Id} file=\"{File}\" indexedRecords={IndexedRecords}", id, fileName, _indexState.Records.Count);
+        _logger.LogDebug("Reserved file name: key={Key} file=\"{File}\" indexedRecords={IndexedRecords}", key, fileName, _indexState.Records.Count);
         _autoSaver.MarkDirty();
         return true;
     }
 
-    public bool CommitReservedFileName(TKey id, string fileName, FileFingerprint fingerprint, TRecord record)
+    public bool CommitReservedFileName(TKey key, string fileName, FileFingerprint fingerprint, TRecord record)
     {
         using var _ = _logger.BeginMethodScope();
 
         if (_indexState.Files.TryGetValue(fileName, out var file) &&
-            _context.KeyEqualityComparer.Equals(file.Record.Id, id) &&
+            _context.KeyEqualityComparer.Equals(file.Record.Key, key) &&
             file.Status == FileIndexStatus.Reserved)
         {
             var projection = _context.CreateProjection(record);
@@ -211,24 +211,24 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
             // A successfully written reserved file has the codec's current physical schema version.
             file.SchemaVersion = _context.Schema.CurrentSchemaVersion;
             file.Record.RecalculateCurrent();
-            _indexState.Records[id] = file.Record;
+            _indexState.Records[key] = file.Record;
 
-            _logger.LogDebug("Committed reserved file: id={Id} file=\"{File}\"", id, fileName);
+            _logger.LogDebug("Committed reserved file: key={Key} file=\"{File}\"", key, fileName);
             _autoSaver.MarkDirty();
             return true;
         }
         else
         {
-            _logger.LogWarning("Commit failed, file is not reserved by id: id={Id} file=\"{File}\"", id, fileName);
+            _logger.LogWarning("Commit failed, file is not reserved by key: key={Key} file=\"{File}\"", key, fileName);
             return false;
         }
     }
 
-    public bool Delete(TKey id)
+    public bool Delete(TKey key)
     {
         using var __ = _logger.BeginMethodScope();
 
-        if (!_indexState.Records.Remove(id, out var record))
+        if (!_indexState.Records.Remove(key, out var record))
         {
             return false;
         }
@@ -238,14 +238,14 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
             _indexState.Files.Remove(fileName, out _);
         }
 
-        _logger.LogDebug("Deleted: id={Id} indexedRecords={IndexedRecords}", id, _indexState.Records.Count);
+        _logger.LogDebug("Deleted: key={Key} indexedRecords={IndexedRecords}", key, _indexState.Records.Count);
         _autoSaver.MarkDirty();
 
         return true;
 
     }
 
-    public IndexOperationResult DeleteFile(TKey id, string fileName)
+    public IndexOperationResult DeleteFile(TKey key, string fileName)
     {
         using var __ = _logger.BeginMethodScope();
 
@@ -254,14 +254,14 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
             return IndexOperationResult.NoChanges;
         }
 
-        if (!_context.KeyEqualityComparer.Equals(file.Record.Id, id))
+        if (!_context.KeyEqualityComparer.Equals(file.Record.Key, key))
         {
             _logger.LogTrace(
-                "Delete file blocked by another id: id={Id} file=\"{File}\" existingId={ExistingId}",
-                id,
+                "Delete file blocked by another key: key={Key} file=\"{File}\" existingKey={ExistingKey}",
+                key,
                 fileName,
-                file.Record.Id);
-            return IndexOperationResult.BlockedByAnotherId;
+                file.Record.Key);
+            return IndexOperationResult.BlockedByAnotherKey;
         }
 
         if (!_indexState.Files.TryRemove(new(fileName, file)))
@@ -277,10 +277,10 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
         }
         else
         {
-            _indexState.Records.Remove(record.Id, out _);
+            _indexState.Records.Remove(record.Key, out _);
         }
 
-        _logger.LogDebug("Deleted: id={Id} file=\"{File}\" indexedRecords={IndexedRecords}", id, fileName, _indexState.Records.Count);
+        _logger.LogDebug("Deleted: key={Key} file=\"{File}\" indexedRecords={IndexedRecords}", key, fileName, _indexState.Records.Count);
         _autoSaver.MarkDirty();
 
         return IndexOperationResult.Applied;
@@ -297,16 +297,16 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
         _autoSaver.MarkDirty();
     }
 
-    private RecordIndexState<TKey, TProjection> GetOrCreateRecord(TKey id, out bool isNew)
+    private RecordIndexState<TKey, TProjection> GetOrCreateRecord(TKey key, out bool isNew)
     {
-        if (_indexState.Records.TryGetValue(id, out var record))
+        if (_indexState.Records.TryGetValue(key, out var record))
         {
             isNew = false;
             return record;
         }
 
         isNew = true;
-        return new RecordIndexState<TKey, TProjection> { Id = id };
+        return new RecordIndexState<TKey, TProjection> { Key = key };
     }
 
     private FileIndexState<TKey, TProjection> CreateFileState(
@@ -337,7 +337,7 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
     }
 
     private IndexOperationResult UpdateExistingFile(
-        TKey id,
+        TKey key,
         string fileName,
         FileFingerprint fingerprint,
         int? schemaVersion,
@@ -382,15 +382,15 @@ public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScoped
         if (updated)
         {
             fileState.Record.RecalculateCurrent();
-            _logger.LogDebug("Updated fingerprint: file=\"{File}\" id={Id} fingerprint=\"{Fingerprint}\" status={Status}",
-                fileName, id, fingerprint, fileState.Status);
+            _logger.LogDebug("Updated fingerprint: file=\"{File}\" key={Key} fingerprint=\"{Fingerprint}\" status={Status}",
+                fileName, key, fingerprint, fileState.Status);
             _autoSaver.MarkDirty();
 
             return IndexOperationResult.Applied;
         }
         else
         {
-            _logger.LogTrace("Upsert skipped, same file already exists: id={Id} file=\"{File}\"", id, fileName);
+            _logger.LogTrace("Upsert skipped, same file already exists: key={Key} file=\"{File}\"", key, fileName);
             return IndexOperationResult.NoChanges;
         }
     }

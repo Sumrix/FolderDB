@@ -16,7 +16,7 @@ namespace FolderDB;
 /// <summary>
 /// Defines an indexed collection to be opened with <see cref="FolderStore"/>.
 /// </summary>
-/// <typeparam name="TKey">The type of the record id.</typeparam>
+/// <typeparam name="TKey">The type of the record key.</typeparam>
 /// <typeparam name="TRecord">The record type stored in the collection.</typeparam>
 /// <typeparam name="TProjection">The type of the indexed projection of a record.</typeparam>
 public class CollectionDefinition<TKey, TRecord, TProjection> : CollectionDefinition<TKey, TRecord>, ICollectionDefinition
@@ -67,7 +67,7 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : CollectionDefini
     /// with the specified schema and JSON contract metadata.
     /// </summary>
     /// <param name="schema">The schema of the records.</param>
-    /// <param name="keyTypeInfo">The JSON contract metadata used to store record ids in the index file.</param>
+    /// <param name="keyTypeInfo">The JSON contract metadata used to store record keys in the index file.</param>
     /// <param name="projectionTypeInfo">The JSON contract metadata used to store projections in the index file.</param>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="schema"/>, <paramref name="keyTypeInfo"/>, or <paramref name="projectionTypeInfo"/>

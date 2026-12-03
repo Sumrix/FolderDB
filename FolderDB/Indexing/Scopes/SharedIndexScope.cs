@@ -20,34 +20,34 @@ public class SharedIndexScope<TKey, TRecord, TProjection>(
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     public async Task<RecordScope<TKey, TRecord, TProjection>> LockRecordAsync(
-        TKey id,
+        TKey key,
         CancellationToken cancellationToken = default)
     {
-        var idLock = await engine.IdLocks.LockAsync(id, cancellationToken);
-        return new RecordScope<TKey, TRecord, TProjection>(engine, idLock, id);
+        var keyLock = await engine.KeyLocks.LockAsync(key, cancellationToken);
+        return new RecordScope<TKey, TRecord, TProjection>(engine, keyLock, key);
     }
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     public async Task<RecordScopePair<TKey, TRecord, TProjection>> LockRecordsAsync(
-        Option<TKey> firstId,
-        Option<TKey> secondId,
+        Option<TKey> firstKey,
+        Option<TKey> secondKey,
         CancellationToken cancellationToken = default)
     {
-        switch (firstId.HasValue, secondId.HasValue)
+        switch (firstKey.HasValue, secondKey.HasValue)
         {
             case (false, false):
                 return new(null, null);
 
             case (true, false):
-                return new(await LockRecordAsync(firstId.Value!, cancellationToken), null);
+                return new(await LockRecordAsync(firstKey.Value!, cancellationToken), null);
 
             case (false, true):
-                return new(null, await LockRecordAsync(secondId.Value!, cancellationToken));
+                return new(null, await LockRecordAsync(secondKey.Value!, cancellationToken));
 
             case (true, true):
-                if (context.KeyEqualityComparer.Equals(firstId.Value!, secondId.Value!))
+                if (context.KeyEqualityComparer.Equals(firstKey.Value!, secondKey.Value!))
                 {
-                    var scope = await LockRecordAsync(firstId.Value!, cancellationToken);
+                    var scope = await LockRecordAsync(firstKey.Value!, cancellationToken);
                     return new(scope, scope);
                 }
 
@@ -55,14 +55,14 @@ public class SharedIndexScope<TKey, TRecord, TProjection>(
                 RecordScope<TKey, TRecord, TProjection>? higherScope = null;
                 try
                 {
-                    var firstIdIsLower = context.KeyComparer.Compare(firstId.Value!, secondId.Value!) <= 0;
-                    var (lowerId, higherId) = firstIdIsLower
-                        ? (firstId.Value!, secondId.Value!)
-                        : (secondId.Value!, firstId.Value!);
-                    lowerScope = await LockRecordAsync(lowerId, cancellationToken);
-                    higherScope = await LockRecordAsync(higherId, cancellationToken);
+                    var firstKeyIsLower = context.KeyComparer.Compare(firstKey.Value!, secondKey.Value!) <= 0;
+                    var (lowerKey, higherKey) = firstKeyIsLower
+                        ? (firstKey.Value!, secondKey.Value!)
+                        : (secondKey.Value!, firstKey.Value!);
+                    lowerScope = await LockRecordAsync(lowerKey, cancellationToken);
+                    higherScope = await LockRecordAsync(higherKey, cancellationToken);
 
-                    return firstIdIsLower
+                    return firstKeyIsLower
                         ? new(lowerScope, higherScope)
                         : new RecordScopePair<TKey, TRecord, TProjection>(higherScope, lowerScope);
                 }

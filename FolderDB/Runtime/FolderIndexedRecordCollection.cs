@@ -46,10 +46,10 @@ public class FolderIndexedRecordCollection<TKey, TRecord, TProjection> :
         _engine = engine;
     }
 
-    public Task<TRecord?> GetAsync(TKey id, CancellationToken cancellationToken = default)
+    public Task<TRecord?> GetAsync(TKey key, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        return _engine.GetAsync(id, cancellationToken);
+        return _engine.GetAsync(key, cancellationToken);
     }
 
     public Task UpsertAsync(TRecord record, CancellationToken cancellationToken = default)
@@ -58,16 +58,16 @@ public class FolderIndexedRecordCollection<TKey, TRecord, TProjection> :
         return _engine.UpsertAsync(record, cancellationToken);
     }
 
-    public Task DeleteAsync(TKey id, CancellationToken cancellationToken = default)
+    public Task DeleteAsync(TKey key, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        return _engine.DeleteAsync(id, cancellationToken);
+        return _engine.DeleteAsync(key, cancellationToken);
     }
 
-    public Task<ReadResult<TRecord>> TryGetAsync(TKey id, CancellationToken cancellationToken = default)
+    public Task<ReadResult<TRecord>> TryGetAsync(TKey key, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        return _engine.TryGetAsync(id, cancellationToken);
+        return _engine.TryGetAsync(key, cancellationToken);
     }
 
     public Task<OperationResult> TryUpsertAsync(TRecord record, CancellationToken cancellationToken = default)
@@ -76,10 +76,10 @@ public class FolderIndexedRecordCollection<TKey, TRecord, TProjection> :
         return _engine.TryUpsertAsync(record, cancellationToken);
     }
 
-    public Task<OperationResult> TryDeleteAsync(TKey id, CancellationToken cancellationToken = default)
+    public Task<OperationResult> TryDeleteAsync(TKey key, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        return _engine.TryDeleteAsync(id, cancellationToken);
+        return _engine.TryDeleteAsync(key, cancellationToken);
     }
 
     public Task FlushIndexAsync(CancellationToken cancellationToken = default)

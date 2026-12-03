@@ -173,7 +173,7 @@ public class StoreOperationProcessorTests
     }
 
     [Fact]
-    public async Task GetAsync_WhenFileIdChanged_RemovesFileFromRequestedIdIndex()
+    public async Task GetAsync_WhenFileKeyChanged_RemovesFileFromRequestedKeyIndex()
     {
         await using var harness = await Harness.CreateAsync();
         await harness.Processor.UpsertAsync(new TestRecord("id-old", "value"), TestContext.Current.CancellationToken);
@@ -344,7 +344,7 @@ public class StoreOperationProcessorTests
         {
             var fp = new FileStore().GetFileFingerprint(extraPath);
             var upsertResult = recordScope.Upsert(extraFileName, fp, 1, new TestRecord("id-1", "extra"));
-            Assert.NotEqual(IndexOperationResult.BlockedByAnotherId, upsertResult);
+            Assert.NotEqual(IndexOperationResult.BlockedByAnotherKey, upsertResult);
         }
 
         await harness.Processor.DeleteAsync("id-1", TestContext.Current.CancellationToken);
@@ -470,10 +470,10 @@ public class StoreOperationProcessorTests
             return new Harness(rootPath, collectionPath, index, fileStore, processor, reconcileRequests);
         }
 
-        public async Task<string> GetCurrentFileNameAsync(string id)
+        public async Task<string> GetCurrentFileNameAsync(string key)
         {
             using var scope = await Index.EnterSharedScopeAsync();
-            using var recordScope = await scope.LockRecordAsync(id);
+            using var recordScope = await scope.LockRecordAsync(key);
 
             Assert.True(recordScope.TryGetState(out var recordState));
             return recordState.CurrentFileName;
@@ -486,25 +486,25 @@ public class StoreOperationProcessorTests
             Assert.Empty(scope.Files);
         }
 
-        public async Task AssertHasSingleRecordAsync(string id)
+        public async Task AssertHasSingleRecordAsync(string key)
         {
             using var scope = await Index.EnterSharedScopeAsync();
             var record = Assert.Single(scope.Records).Value;
-            Assert.Equal(id, record.Id);
+            Assert.Equal(key, record.Key);
             Assert.Single(scope.Files);
             Assert.Equal(FileIndexStatus.Committed, Assert.Single(scope.Files).Value.Status);
         }
 
         public async Task AssertHasSingleErrorInfoFileAsync(
-            string id,
+            string key,
             FileErrorReason errorReason)
         {
             using var scope = await Index.EnterSharedScopeAsync();
             var record = Assert.Single(scope.Records).Value;
-            Assert.Equal(id, record.Id);
+            Assert.Equal(key, record.Key);
             Assert.Equal(Assert.Single(scope.Files).Key, record.CurrentFileName);
             var file = Assert.Single(scope.Files).Value;
-            Assert.Equal(id, file.Record.Id);
+            Assert.Equal(key, file.Record.Key);
             Assert.Equal(FileIndexStatus.Committed, file.Status);
             Assert.Equal(errorReason, file.ErrorInfo?.Reason);
         }

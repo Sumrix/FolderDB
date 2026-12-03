@@ -111,7 +111,7 @@ public class JsonCollectionIndexPersistence<TKey, TProjection> : ICollectionInde
                         kv.Value.ErrorInfo,
                         kv.Value.SchemaVersion))
             where files.Count != 0
-            let keyBytes = JsonSerializer.SerializeToUtf8Bytes(record.Id, _keyTypeInfo)
+            let keyBytes = JsonSerializer.SerializeToUtf8Bytes(record.Key, _keyTypeInfo)
             select new RecordDto(keyBytes, files)
         ).ToArray();
 
@@ -132,15 +132,15 @@ public class JsonCollectionIndexPersistence<TKey, TProjection> : ICollectionInde
             if (recordDto.Files.Count == 0)
                 continue;
 
-            var id = JsonSerializer.Deserialize(recordDto.Key, _keyTypeInfo);
+            var key = JsonSerializer.Deserialize(recordDto.Key, _keyTypeInfo);
 
-            if (id is null)
+            if (key is null)
             {
                 _logger.LogWarning("Skipping index DTO record with null key");
                 continue;
             }
 
-            var record = state.Records.GetOrAdd(id, static key => new RecordIndexState<TKey, TProjection> { Id = key });
+            var record = state.Records.GetOrAdd(key, static k => new RecordIndexState<TKey, TProjection> { Key = k });
 
             foreach (var (fileName, fileDto) in recordDto.Files)
             {
@@ -169,11 +169,11 @@ public class JsonCollectionIndexPersistence<TKey, TProjection> : ICollectionInde
             }
         }
 
-        foreach (var (id, record) in state.Records)
+        foreach (var (key, record) in state.Records)
         {
             if (record.Files.Count == 0)
             {
-                state.Records.TryRemove(id, out _);
+                state.Records.TryRemove(key, out _);
                 continue;
             }
 

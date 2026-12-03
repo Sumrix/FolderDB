@@ -9,7 +9,7 @@ public class RecordIndexStateTests
     [Fact]
     public void RecalculateCurrent_WhenCommittedAndNewerErrorInfoFilesExist_PrefersCommittedFile()
     {
-        var record = new RecordIndexState<string, string> { Id = "id-1" };
+        var record = new RecordIndexState<string, string> { Key = "id-1" };
         AddFile(
             record,
             "committed.json",
@@ -34,7 +34,7 @@ public class RecordIndexStateTests
     [Fact]
     public void RecalculateCurrent_WhenOnlyErrorInfoFilesExist_PrefersUnavailableOverInvalid()
     {
-        var record = new RecordIndexState<string, string> { Id = "id-1" };
+        var record = new RecordIndexState<string, string> { Key = "id-1" };
         AddFile(
             record,
             "invalid.json",
@@ -54,7 +54,7 @@ public class RecordIndexStateTests
     [Fact]
     public void RecalculateCurrent_WhenStatusAndWriteTimeMatch_PrefersFirstFileName()
     {
-        var record = new RecordIndexState<string, string> { Id = "id-1" };
+        var record = new RecordIndexState<string, string> { Key = "id-1" };
         var timestamp = new DateTime(2025, 01, 01, 0, 0, 0, DateTimeKind.Utc);
         AddFile(record, "b.json", FileIndexStatus.Committed, timestamp);
         AddFile(record, "a.json", FileIndexStatus.Committed, timestamp);

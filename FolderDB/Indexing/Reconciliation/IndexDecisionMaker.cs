@@ -75,8 +75,8 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
                 : FileReconciliationDecision.UpsertReadError;
         }
 
-        var fileId = _getKey(readResult.Value.Record);
-        if (!_keyEqualityComparer.Equals(fileId, indexedState.Record.Id))
+        var fileKey = _getKey(readResult.Value.Record);
+        if (!_keyEqualityComparer.Equals(fileKey, indexedState.Record.Key))
         {
             return FileReconciliationDecision.DeleteThenUpsertRecord;
         }

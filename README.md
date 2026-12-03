@@ -52,7 +52,7 @@ It can fit scenarios such as chat history, game saves, settings presets, editabl
 
 User data is sacred. FolderDB treats your files as the source of truth, and the in-memory index must never silently diverge or lose data.
 
-Instead of relying on ad-hoc reconciliation logic, FolderDB uses a strict, explicitly modeled decision process. Every important edge case, including missing files, decode errors, ID changes, and I/O races, is handled intentionally.
+Instead of relying on ad-hoc reconciliation logic, FolderDB uses a strict, explicitly modeled decision process. Every important edge case, including missing files, decode errors, key changes, and I/O races, is handled intentionally.
 
 [Read the Index Reconciliation Rulebook](https://github.com/Sumrix/FolderDB/blob/main/docs/index-reconciliation-rulebook.md) to see the exact decision collections and lock boundaries. Analyze it yourself: no hand-waving, no hidden magic.
 

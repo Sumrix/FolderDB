@@ -87,9 +87,9 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         var fileName = Path.GetFileName(path);
 
         logger.LogDebug(
-            "Started: file=\"{File}\" heldId={HeldId}",
+            "Started: file=\"{File}\" heldKey={HeldKey}",
             fileName,
-            heldScope.Id);
+            heldScope.Key);
 
         try
         {
@@ -128,19 +128,19 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         var fileName = Path.GetFileName(path);
 
         logger.LogTrace(
-            "Acquiring locks: file=\"{File}\" indexedId={IndexedId} diskId={DiskId}",
+            "Acquiring locks: file=\"{File}\" indexedKey={IndexedKey} diskKey={DiskKey}",
             fileName,
-            firstPass.IndexedId.ToObject(),
-            firstPass.DiskId.ToObject());
+            firstPass.IndexedKey.ToObject(),
+            firstPass.DiskKey.ToObject());
 
         var lockWaitStart = Stopwatch.GetTimestamp();
-        using var scopes = await sharedIndexScope.LockRecordsAsync(firstPass.IndexedId, firstPass.DiskId, cancellationToken);
+        using var scopes = await sharedIndexScope.LockRecordsAsync(firstPass.IndexedKey, firstPass.DiskKey, cancellationToken);
 
         logger.LogTrace(
-            "Locks acquired: file=\"{File}\" indexedId={IndexedId} diskId={DiskId} waitMs={WaitMs}",
+            "Locks acquired: file=\"{File}\" indexedKey={IndexedKey} diskKey={DiskKey} waitMs={WaitMs}",
             fileName,
-            firstPass.IndexedId.ToObject(),
-            firstPass.DiskId.ToObject(),
+            firstPass.IndexedKey.ToObject(),
+            firstPass.DiskKey.ToObject(),
             Math.Round(Stopwatch.GetElapsedTime(lockWaitStart).TotalMilliseconds, 3));
 
         var secondPass = await DecideAsync(path, sharedIndexScope, firstPass.ReadResult, cancellationToken);
@@ -172,7 +172,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             fileUpdateIntent,
             readResult.Fingerprint,
             readResult,
-            GetDiskId(readResult),
+            GetDiskKey(readResult),
             indexedState);
 
         return ExecutePassAsync(
@@ -209,44 +209,44 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             throw new InvalidOperationException("A file update read intent cannot reach execution.");
         }
 
-        var indexedIdScope = GetScope(firstScope, secondScope, pass.IndexedId);
-        var diskIdScope = GetScope(firstScope, secondScope, pass.DiskId);
+        var indexedKeyScope = GetScope(firstScope, secondScope, pass.IndexedKey);
+        var diskKeyScope = GetScope(firstScope, secondScope, pass.DiskKey);
 
-        // Execute the indexed id part of the index reconciliation decision
-        var indexedIdPart = pass.IndexDecision.IndexedIdPart;
-        if (indexedIdPart != IndexMutation.None && indexedIdScope is null)
+        // Execute the indexed key part of the index reconciliation decision
+        var indexedKeyPart = pass.IndexDecision.IndexedKeyPart;
+        if (indexedKeyPart != IndexMutation.None && indexedKeyScope is null)
         {
-            return CreateOutcome(pass, idLockMismatch: true);
+            return CreateOutcome(pass, keyLockMismatch: true);
         }
 
         _indexDecisionExecutor.Execute(
-            indexedIdPart,
+            indexedKeyPart,
             fileName,
             pass.Fingerprint,
             pass.ReadResult,
             pass.IndexedState,
-            indexedIdScope);
+            indexedKeyScope);
 
-        // Execute the disk id part of the index reconciliation decision and the FileUpdateIntent
-        var diskIdPart = pass.IndexDecision.DiskIdPart;
-        var diskIdLockRequired =
-            diskIdPart != IndexMutation.None ||
+        // Execute the disk key part of the index reconciliation decision and the FileUpdateIntent
+        var diskKeyPart = pass.IndexDecision.DiskKeyPart;
+        var diskKeyLockRequired =
+            diskKeyPart != IndexMutation.None ||
             pass.FileUpdateIntent == FileUpdateIntent.UpdateIfCurrentFile;
-        if (diskIdLockRequired && diskIdScope is null)
+        if (diskKeyLockRequired && diskKeyScope is null)
         {
-            return CreateOutcome(pass, idLockMismatch: true);
+            return CreateOutcome(pass, keyLockMismatch: true);
         }
 
-        var diskIdResult = _indexDecisionExecutor.Execute(
-            diskIdPart,
+        var diskKeyResult = _indexDecisionExecutor.Execute(
+            diskKeyPart,
             fileName,
             pass.Fingerprint,
             pass.ReadResult,
             pass.IndexedState,
-            diskIdScope);
-        if (diskIdResult == IndexDecisionExecutionResult.IdLockMismatch)
+            diskKeyScope);
+        if (diskKeyResult == IndexDecisionExecutionResult.KeyLockMismatch)
         {
-            return CreateOutcome(pass, idLockMismatch: true);
+            return CreateOutcome(pass, keyLockMismatch: true);
         }
 
         // Resolve FileUpdateIntent against the recalculated CurrentFileName and update the file
@@ -255,7 +255,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             return CreateOutcome(pass);
         }
 
-        var currentFile = diskIdScope!.TryGetState(out var recordState) &&
+        var currentFile = diskKeyScope!.TryGetState(out var recordState) &&
                           PathHelper.OSDependedPathComparer.Equals(recordState.CurrentFileName, fileName);
         var fileUpdateDecision = _fileUpdateDecisionMaker!.MakeDecision(pass.FileUpdateIntent.Value, currentFile);
         if (fileUpdateDecision == FileUpdateDecision.DoNothing)
@@ -271,7 +271,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         var writeResult = await _fileUpdateDecisionExecutor.ExecuteAsync(
             fileUpdateDecision,
             pass.ReadResult,
-            diskIdScope,
+            diskKeyScope,
             cancellationToken);
 
         if (writeResult.IsSuccess)
@@ -319,7 +319,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         if (!indexDecision.RequiresRead && fileUpdateIntent != FileUpdateIntent.ReadFile)
         {
             var cachedResult = readCache ?? default;
-            return new(indexDecision, fileUpdateIntent, fingerprint, cachedResult, GetDiskId(cachedResult), indexedState);
+            return new(indexDecision, fileUpdateIntent, fingerprint, cachedResult, GetDiskKey(cachedResult), indexedState);
         }
 
         var readResult = await ReadFile(path, readCache, fingerprint, fileName, cancellationToken);
@@ -327,10 +327,10 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         indexDecision = _indexDecisionMaker.MakePostReadDecision(readResult, indexedState);
         fileUpdateIntent = _fileUpdateDecisionMaker?.MakePostReadIntent(readResult);
 
-        return new(indexDecision, fileUpdateIntent, readResult.Fingerprint, readResult, GetDiskId(readResult), indexedState);
+        return new(indexDecision, fileUpdateIntent, readResult.Fingerprint, readResult, GetDiskKey(readResult), indexedState);
     }
 
-    private Option<TKey> GetDiskId(FileReadResult<RecordReadResult<TRecord>> readResult)
+    private Option<TKey> GetDiskKey(FileReadResult<RecordReadResult<TRecord>> readResult)
     {
         return readResult.IsSuccess
             ? Option<TKey>.Some(context.GetKey(readResult.Value.Record))
@@ -363,10 +363,10 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         string fileName)
     {
         logger.LogTrace(
-            "Observed: file=\"{File}\" fingerprint=\"{Fingerprint}\" indexedId={IndexedId} indexedFingerprint=\"{IndexedFingerprint}\" indexedStatus={IndexedStatus} indexedSchemaVersion={IndexedSchemaVersion} indexedErrorReason={IndexedErrorReason}",
+            "Observed: file=\"{File}\" fingerprint=\"{Fingerprint}\" indexedKey={IndexedKey} indexedFingerprint=\"{IndexedFingerprint}\" indexedStatus={IndexedStatus} indexedSchemaVersion={IndexedSchemaVersion} indexedErrorReason={IndexedErrorReason}",
             fileName,
             fingerprint,
-            indexedState is not null ? indexedState.Record.Id : null,
+            indexedState is not null ? indexedState.Record.Key : null,
             indexedState?.Fingerprint,
             indexedState?.Status,
             indexedState?.SchemaVersion,
@@ -376,10 +376,10 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
     private void LogReadResult(FileReadResult<RecordReadResult<TRecord>> readResult, string fileName)
     {
         logger.LogTrace(
-            "File read: file=\"{File}\" fingerprint=\"{Fingerprint}\" diskId={DiskId} sourceSchemaVersion={SourceSchemaVersion} targetSchemaVersion={TargetSchemaVersion} errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
+            "File read: file=\"{File}\" fingerprint=\"{Fingerprint}\" diskKey={DiskKey} sourceSchemaVersion={SourceSchemaVersion} targetSchemaVersion={TargetSchemaVersion} errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
             fileName,
             readResult.Fingerprint,
-            GetDiskId(readResult).ToObject(),
+            GetDiskKey(readResult).ToObject(),
             readResult.IsSuccess ? readResult.Value.SourceSchemaVersion : null,
             readResult.IsSuccess ? readResult.Value.TargetSchemaVersion : null,
             readResult.Error?.Reason,
@@ -388,48 +388,48 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
 
     private static ReconciliationOutcome CreateOutcome(
         DecisionPass pass,
-        bool idLockMismatch = false,
+        bool keyLockMismatch = false,
         FileUpdateDecision? fileUpdate = null,
         FileError? writeError = null)
     {
         return new(
             pass,
-            _retryDecisionMaker.MakeDecision(writeError ?? pass.ReadResult.Error, idLockMismatch),
+            _retryDecisionMaker.MakeDecision(writeError ?? pass.ReadResult.Error, keyLockMismatch),
             fileUpdate,
-            idLockMismatch);
+            keyLockMismatch);
     }
 
     private void LogOutcome(ReconciliationOutcome outcome, string fileName, long durationMs)
     {
         logger.LogDebug(
-            "Finished: file=\"{File}\" indexedId={IndexedId} diskId={DiskId} fingerprint=\"{Fingerprint}\" indexReconciliation={Decision} fileUpdate={FileUpdate} retry={RetryDecision} idLockMismatch={IdLockMismatch} durationMs={DurationMs}",
+            "Finished: file=\"{File}\" indexedKey={IndexedKey} diskKey={DiskKey} fingerprint=\"{Fingerprint}\" indexReconciliation={Decision} fileUpdate={FileUpdate} retry={RetryDecision} keyLockMismatch={KeyLockMismatch} durationMs={DurationMs}",
             fileName,
-            outcome.IndexedId.ToObject(),
-            outcome.DiskId.ToObject(),
+            outcome.IndexedKey.ToObject(),
+            outcome.DiskKey.ToObject(),
             outcome.Fingerprint,
             outcome.Decision,
             outcome.FileUpdate ?? FileUpdateDecision.DoNothing,
             outcome.Retry,
-            outcome.IdLockMismatch,
+            outcome.KeyLockMismatch,
             durationMs);
     }
 
     private RecordScope<TKey, TRecord, TProjection>? GetScope(
         RecordScope<TKey, TRecord, TProjection>? firstScope,
         RecordScope<TKey, TRecord, TProjection>? secondScope,
-        Option<TKey> id)
+        Option<TKey> key)
     {
-        if (id.IsNone)
+        if (key.IsNone)
         {
             return null;
         }
 
-        if (firstScope != null && context.KeyEqualityComparer.Equals(firstScope.Id, id.Value))
+        if (firstScope != null && context.KeyEqualityComparer.Equals(firstScope.Key, key.Value))
         {
             return firstScope;
         }
 
-        return secondScope != null && context.KeyEqualityComparer.Equals(secondScope.Id, id.Value)
+        return secondScope != null && context.KeyEqualityComparer.Equals(secondScope.Key, key.Value)
             ? secondScope
             : null;
     }
@@ -439,11 +439,11 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         FileUpdateIntent? FileUpdateIntent,
         FileFingerprint Fingerprint,
         FileReadResult<RecordReadResult<TRecord>> ReadResult,
-        Option<TKey> DiskId,
+        Option<TKey> DiskKey,
         IReadOnlyFileIndexState<TKey, TProjection>? IndexedState)
     {
-        public Option<TKey> IndexedId { get; } = IndexedState is not null
-            ? Option<TKey>.Some(IndexedState.Record.Id)
+        public Option<TKey> IndexedKey { get; } = IndexedState is not null
+            ? Option<TKey>.Some(IndexedState.Record.Key)
             : Option<TKey>.None;
 
         public bool IsComplete =>
@@ -455,14 +455,14 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         DecisionPass pass,
         RetryDecision retryDecision,
         FileUpdateDecision? fileUpdate = null,
-        bool idLockMismatch = false)
+        bool keyLockMismatch = false)
     {
         public RetryDecision Retry => retryDecision;
-        public Option<TKey> IndexedId => pass.IndexedId;
-        public Option<TKey> DiskId => pass.DiskId;
+        public Option<TKey> IndexedKey => pass.IndexedKey;
+        public Option<TKey> DiskKey => pass.DiskKey;
         public FileFingerprint Fingerprint => pass.Fingerprint;
         public FileReconciliationDecision Decision => pass.IndexDecision;
         public FileUpdateDecision? FileUpdate => fileUpdate;
-        public bool IdLockMismatch => idLockMismatch;
+        public bool KeyLockMismatch => keyLockMismatch;
     }
 }

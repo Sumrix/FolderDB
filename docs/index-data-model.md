@@ -16,7 +16,7 @@ FileIndexState(RecordIndexState, Status, ErrorInfo?, Projection?, Fingerprint, S
 
 | Field | Meaning |
 | --- | --- |
-| `RecordIndexState` | Record state this path currently belongs to; it provides the id and the other paths associated with it. |
+| `RecordIndexState` | Record state this path currently belongs to; it provides the key and the other paths associated with it. |
 | `Status` | `Committed` for indexed file state or `Reserved` for a file name claimed by an API write. |
 | `ErrorInfo?` | The last observed file error; absent for a reservation or successfully read file. |
 | `Projection?` | Decoded record data from the last successful read; absent while a file name is only reserved. |
@@ -32,7 +32,7 @@ The nullable fields are governed by these state invariants:
 | `Committed`, successfully read, unversioned | absent | present | absent |
 | `Committed`, read error | present | keeps the last known-good value | keeps the last known-good value, including absence for an unversioned file |
 
-A path whose id has never been observed is not added to the index. `FileIndexState` represents a database file, not an arbitrary file-system path, and must belong to a `RecordIndexState` so that the index can maintain the `id <-> path` relation, apply the id-lock discipline, and perform winner selection. A file with no known id cannot participate in any of those operations. It remains part of the disk state and an input to reconciliation; after a later successful read reveals its id, `UpsertRecord` adds it to the index.
+A path whose key has never been observed is not added to the index. `FileIndexState` represents a database file, not an arbitrary file-system path, and must belong to a `RecordIndexState` so that the index can maintain the `key <-> path` relation, apply the key-lock discipline, and perform winner selection. A file with no known key cannot participate in any of those operations. It remains part of the disk state and an input to reconciliation; after a later successful read reveals its key, `UpsertRecord` adds it to the index.
 
 The following mutations update path state:
 
@@ -47,17 +47,17 @@ The following mutations update path state:
 
 ## RecordIndexState
 
-All paths that share the same id are grouped into one `RecordIndexState`. A record can have multiple files on disk at once — for example during a rename or a conflicting write — but the logical database exposes exactly one file per id: the one selected by `CurrentFileName`.
+All paths that share the same key are grouped into one `RecordIndexState`. A record can have multiple files on disk at once — for example during a rename or a conflicting write — but the logical database exposes exactly one file per key: the one selected by `CurrentFileName`.
 
 ## CurrentFileName
 
-`CurrentFileName` selects, among all committed disk files that share an id, the one path considered authoritative. Reservations do not participate in logical last-write-wins (LWW) selection. Error state does not change a file's LWW rank: an invalid or unavailable winner remains the winner until the disk state changes.
+`CurrentFileName` selects, among all committed disk files that share a key, the one path considered authoritative. Reservations do not participate in logical last-write-wins (LWW) selection. Error state does not change a file's LWW rank: an invalid or unavailable winner remains the winner until the disk state changes.
 
 ```text
 winner = max(LastWriteTimeUtc), then min(path)
 ```
 
-Every other file with the same id is dormant. A dormant file must not be updated: writing to it changes its `LastWriteTimeUtc` and could make it the new `CurrentFileName` instead of the intended one.
+Every other file with the same key is dormant. A dormant file must not be updated: writing to it changes its `LastWriteTimeUtc` and could make it the new `CurrentFileName` instead of the intended one.
 
 ## Fingerprint
 

@@ -21,28 +21,28 @@ public interface IRecordScopedIndexEngine<TKey, in TRecord, TProjection> : IAsyn
 
     AsyncReaderWriterLock Barrier { get; }
 
-    StripedAsyncLock<TKey> IdLocks { get; }
+    StripedAsyncLock<TKey> KeyLocks { get; }
 
     IndexOperationResult Upsert(
-        TKey id,
+        TKey key,
         string fileName,
         FileFingerprint fingerprint,
         int? schemaVersion,
         TRecord record);
 
     IndexOperationResult Upsert(
-        TKey id,
+        TKey key,
         string fileName,
         FileFingerprint fingerprint,
         FileErrorInfo errorInfo);
 
-    bool TryReserveFileName(TKey id, string fileName);
+    bool TryReserveFileName(TKey key, string fileName);
 
-    bool CommitReservedFileName(TKey id, string fileName, FileFingerprint fingerprint, TRecord record);
+    bool CommitReservedFileName(TKey key, string fileName, FileFingerprint fingerprint, TRecord record);
 
-    bool Delete(TKey id);
+    bool Delete(TKey key);
 
-    IndexOperationResult DeleteFile(TKey id, string fileName);
+    IndexOperationResult DeleteFile(TKey key, string fileName);
 
     void Clear();
 

@@ -21,7 +21,7 @@ public class RecordIndexState<TKey, TProjection> : IReadOnlyRecordIndexState<TKe
         IReadOnlyFileIndexState<TKey, TProjection>> _readOnlyFiles;
     private string? _currentFileName;
 
-    public required TKey Id { get; init; }
+    public required TKey Key { get; init; }
 
     public Dictionary<string, FileIndexState<TKey, TProjection>> Files { get; }
 

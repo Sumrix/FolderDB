@@ -28,7 +28,7 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     private readonly ILogger<StoreOperationProcessor<TKey, TRecord, TProjection>> _logger =
         logger ?? NullLogger<StoreOperationProcessor<TKey, TRecord, TProjection>>.Instance;
 
-    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     /// <exception cref="FileOperationException">
     /// The record file could not be read.
     ///
@@ -37,9 +37,9 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     /// Its content could not be decoded.
     /// </exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    public async Task<TRecord?> GetAsync(TKey id, CancellationToken cancellationToken = default)
+    public async Task<TRecord?> GetAsync(TKey key, CancellationToken cancellationToken = default)
     {
-        var result = await TryGetAsync(id, cancellationToken);
+        var result = await TryGetAsync(key, cancellationToken);
         ThrowIfFailed(result);
 
         return result.Record;
@@ -50,7 +50,7 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     ///
     /// -or-
     ///
-    /// The id of the provided <paramref name="record"/> is <see langword="null"/>.
+    /// The key of the provided <paramref name="record"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
@@ -82,28 +82,28 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
         ThrowIfFailed(result);
     }
 
-    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     /// <exception cref="FileOperationException">The record file could not be deleted.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    public async Task DeleteAsync(TKey id, CancellationToken cancellationToken = default)
+    public async Task DeleteAsync(TKey key, CancellationToken cancellationToken = default)
     {
-        var result = await TryDeleteAsync(id, cancellationToken);
+        var result = await TryDeleteAsync(key, cancellationToken);
         ThrowIfFailed(result);
     }
 
-    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    public async Task<ReadResult<TRecord>> TryGetAsync(TKey id, CancellationToken cancellationToken = default)
+    public async Task<ReadResult<TRecord>> TryGetAsync(TKey key, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(key);
 
         using var _ = _logger.BeginMethodScope();
         using var sharedIndexScope = await index.EnterSharedScopeAsync(cancellationToken);
-        using var recordScope = await sharedIndexScope.LockRecordAsync(id, cancellationToken);
+        using var recordScope = await sharedIndexScope.LockRecordAsync(key, cancellationToken);
 
         if (!recordScope.TryGetState(out var recordState))
         {
-            _logger.LogTrace("Get miss in index: id={Id}", id);
+            _logger.LogTrace("Get miss in index: key={Key}", key);
             return new ReadResult<TRecord>(null);
         }
 
@@ -133,19 +133,19 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
         }
 
         var record = readResult.Value.Record;
-        var actualId = context.GetKey(record);
-        if (!context.KeyEqualityComparer.Equals(actualId, id))
+        var actualKey = context.GetKey(record);
+        if (!context.KeyEqualityComparer.Equals(actualKey, key))
         {
             _logger.LogDebug(
-                "Get found file assigned to another id: expectedId={ExpectedId} actualId={ActualId} file=\"{File}\" retryDecision={RetryDecision}",
-                id,
-                actualId,
+                "Get found file assigned to another key: expectedKey={ExpectedKey} actualKey={ActualKey} file=\"{File}\" retryDecision={RetryDecision}",
+                key,
+                actualKey,
                 fileName,
                 retryDecision);
             return new ReadResult<TRecord>(null, null, fileName);
         }
 
-        _logger.LogTrace("Get hit: id={Id} file=\"{File}\"", id, fileName);
+        _logger.LogTrace("Get hit: key={Key} file=\"{File}\"", key, fileName);
         return new ReadResult<TRecord>(record, null, fileName);
     }
 
@@ -154,7 +154,7 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     ///
     /// -or-
     ///
-    /// The id of the provided <paramref name="record"/> is <see langword="null"/>.
+    /// The key of the provided <paramref name="record"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
@@ -176,25 +176,25 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     public async Task<OperationResult> TryUpsertAsync(TRecord record, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var id = context.GetKey(record);
-        ArgumentNullException.ThrowIfNull(id);
+        var key = context.GetKey(record);
+        ArgumentNullException.ThrowIfNull(key);
 
         using var _ = _logger.BeginMethodScope();
         using var sharedIndexScope = await index.EnterSharedScopeAsync(cancellationToken);
-        using var recordScope = await sharedIndexScope.LockRecordAsync(id, cancellationToken);
+        using var recordScope = await sharedIndexScope.LockRecordAsync(key, cancellationToken);
 
         return await writer.UpsertAsync(recordScope, record, cancellationToken);
     }
 
-    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    public async Task<OperationResult> TryDeleteAsync(TKey id, CancellationToken cancellationToken = default)
+    public async Task<OperationResult> TryDeleteAsync(TKey key, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(key);
 
         using var _ = _logger.BeginMethodScope();
         using var sharedIndexScope = await index.EnterSharedScopeAsync(cancellationToken);
-        using var recordScope = await sharedIndexScope.LockRecordAsync(id, cancellationToken);
+        using var recordScope = await sharedIndexScope.LockRecordAsync(key, cancellationToken);
 
         return await writer.DeleteAsync(recordScope, cancellationToken);
     }

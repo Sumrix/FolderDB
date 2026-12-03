@@ -7,25 +7,25 @@ namespace FolderDB.Indexing.Scopes;
 
 public class RecordScope<TKey, TRecord, TProjection>(
     IRecordScopedIndexEngine<TKey, TRecord, TProjection> engine,
-    IDisposable idLock,
-    TKey id) : IDisposable
+    IDisposable keyLock,
+    TKey key) : IDisposable
     where TKey : notnull
 {
-    public TKey Id { get; } = id;
+    public TKey Key { get; } = key;
 
     public bool TryGetState([MaybeNullWhen(false)] out IReadOnlyRecordIndexState<TKey, TProjection> entry)
     {
-        return engine.Records.TryGetValue(Id, out entry);
+        return engine.Records.TryGetValue(Key, out entry);
     }
 
     public bool TryReserveFileName(string fileName)
     {
-        return engine.TryReserveFileName(Id, fileName);
+        return engine.TryReserveFileName(Key, fileName);
     }
 
     public bool CommitReservedFileName(string fileName, FileFingerprint fingerprint, TRecord record)
     {
-        return engine.CommitReservedFileName(Id, fileName, fingerprint, record);
+        return engine.CommitReservedFileName(Key, fileName, fingerprint, record);
     }
 
     public IndexOperationResult Upsert(
@@ -34,26 +34,26 @@ public class RecordScope<TKey, TRecord, TProjection>(
         int? schemaVersion,
         TRecord record)
     {
-        return engine.Upsert(Id, fileName, fingerprint, schemaVersion, record);
+        return engine.Upsert(Key, fileName, fingerprint, schemaVersion, record);
     }
 
     public IndexOperationResult Upsert(string fileName, FileFingerprint fingerprint, FileErrorInfo errorInfo)
     {
-        return engine.Upsert(Id, fileName, fingerprint, errorInfo);
+        return engine.Upsert(Key, fileName, fingerprint, errorInfo);
     }
 
     public bool Delete()
     {
-        return engine.Delete(Id);
+        return engine.Delete(Key);
     }
 
     public IndexOperationResult DeleteFile(string fileName)
     {
-        return engine.DeleteFile(Id, fileName);
+        return engine.DeleteFile(Key, fileName);
     }
 
     public void Dispose()
     {
-        idLock.Dispose();
+        keyLock.Dispose();
     }
 }

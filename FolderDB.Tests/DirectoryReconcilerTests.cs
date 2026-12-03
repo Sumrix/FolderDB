@@ -84,7 +84,7 @@ public class DirectoryReconcilerTests
     }
 
     [Fact]
-    public async Task RequestDirectoryReconcile_WhenTwoFilesShareSameId_KeepsBothFilesAndSelectsLatestAsCurrent()
+    public async Task RequestDirectoryReconcile_WhenTwoFilesShareSameKey_KeepsBothFilesAndSelectsLatestAsCurrent()
     {
         await using var harness = await ReconcilerHarness.CreateAsync();
         var aPath = await harness.WriteRecordAsync("a.json", new("shared-id", "one"));
@@ -98,7 +98,7 @@ public class DirectoryReconcilerTests
 
         using var scope = await harness.Index.EnterSharedScopeAsync(TestContext.Current.CancellationToken);
         var record = Assert.Single(scope.Records).Value;
-        Assert.Equal("shared-id", record.Id);
+        Assert.Equal("shared-id", record.Key);
         Assert.Equal(2, record.Files.Count);
         Assert.Equal("b.json", record.CurrentFileName);
         Assert.True(scope.Files.ContainsKey("a.json"));

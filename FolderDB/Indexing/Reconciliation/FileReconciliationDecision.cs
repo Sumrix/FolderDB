@@ -3,12 +3,12 @@ namespace FolderDB.Indexing.Reconciliation;
 internal readonly record struct FileReconciliationDecision
 {
     private FileReconciliationDecision(
-        IndexMutation indexedIdPart,
-        IndexMutation diskIdPart,
+        IndexMutation indexedKeyPart,
+        IndexMutation diskKeyPart,
         bool requiresRead = false)
     {
-        IndexedIdPart = indexedIdPart;
-        DiskIdPart = diskIdPart;
+        IndexedKeyPart = indexedKeyPart;
+        DiskKeyPart = diskKeyPart;
         RequiresRead = requiresRead;
     }
 
@@ -34,9 +34,9 @@ internal readonly record struct FileReconciliationDecision
     public static readonly FileReconciliationDecision DeleteThenUpsertRecord =
         new(IndexMutation.Delete, IndexMutation.UpsertRecord);
 
-    public IndexMutation IndexedIdPart { get; }
+    public IndexMutation IndexedKeyPart { get; }
 
-    public IndexMutation DiskIdPart { get; }
+    public IndexMutation DiskKeyPart { get; }
 
     public bool RequiresRead { get; }
 
@@ -47,12 +47,12 @@ internal readonly record struct FileReconciliationDecision
             return nameof(ReadFile);
         }
 
-        return (IndexedIdPart, DiskIdPart) switch
+        return (IndexedKeyPart, DiskKeyPart) switch
         {
             (IndexMutation.None, IndexMutation.None) => nameof(Skip),
-            (IndexMutation.None, var diskIdPart) => diskIdPart.ToString(),
-            (var indexedIdPart, IndexMutation.None) => indexedIdPart.ToString(),
-            var (indexedIdPart, diskIdPart) => $"{indexedIdPart}Then{diskIdPart}"
+            (IndexMutation.None, var diskKeyPart) => diskKeyPart.ToString(),
+            (var indexedKeyPart, IndexMutation.None) => indexedKeyPart.ToString(),
+            var (indexedKeyPart, diskKeyPart) => $"{indexedKeyPart}Then{diskKeyPart}"
         };
     }
 }

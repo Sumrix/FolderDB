@@ -66,21 +66,21 @@ public class FileReconcilerTests
     [Theory]
     [InlineData("id-1", "id-2")]
     [InlineData("id-2", "id-1")]
-    public async Task ReconcileAsync_FileChangesId_MovesItBetweenRecords(
-        string indexedId,
-        string fileId)
+    public async Task ReconcileAsync_FileChangesKey_MovesItBetweenRecords(
+        string indexedKey,
+        string fileKey)
     {
         await using var harness = await Harness.CreateUnversionedAsync();
-        var path = await harness.WriteAsync("record.json", new TestRecord(indexedId, "first"));
+        var path = await harness.WriteAsync("record.json", new TestRecord(indexedKey, "first"));
         await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
-        await harness.WriteAsync("record.json", new TestRecord(fileId, "second"));
+        await harness.WriteAsync("record.json", new TestRecord(fileKey, "second"));
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        harness.Index.Records.Should().NotContainKey(indexedId);
-        harness.Index.Records[fileId].CurrentFileName.Should().Be("record.json");
-        harness.Index.Records[fileId].GetCurrentFileState().Projection.Should().Be("second");
+        harness.Index.Records.Should().NotContainKey(indexedKey);
+        harness.Index.Records[fileKey].CurrentFileName.Should().Be("record.json");
+        harness.Index.Records[fileKey].GetCurrentFileState().Projection.Should().Be("second");
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public class FileReconcilerTests
     }
 
     [Fact]
-    public async Task ReconcileAsync_FileIdChangesAfterLock_ReturnsMinRetryWithoutMutation()
+    public async Task ReconcileAsync_FileKeyChangesAfterLock_ReturnsMinRetryWithoutMutation()
     {
         var scriptedStore = new ScriptedFileStore(new FileStore());
         await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
@@ -329,7 +329,7 @@ public class FileReconcilerTests
     }
 
     [Fact]
-    public async Task ContinueAfterRead_WithDifferentFileId_DeletesStaleIndexEntryAndRequestsRetry()
+    public async Task ContinueAfterRead_WithDifferentFileKey_DeletesStaleIndexEntryAndRequestsRetry()
     {
         await using var harness = await Harness.CreateUnversionedAsync();
         var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "first"));

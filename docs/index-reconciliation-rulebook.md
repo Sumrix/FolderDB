@@ -43,8 +43,8 @@ The algorithm collects observations through three operations:
 | Operation | Result | Meaning |
 | --- | --- | --- |
 | `GetFingerprint` | `{PresentFile, Fingerprint}` | Observes whether the file exists and, when it exists, returns its current fingerprint. |
-| `GetState` | `{PresentState=1, Fingerprint, SchemaVersion?, Id, CurrentFileName, Error?}` \| `{PresentState=0}` | Reads the indexed state currently associated with the path. |
-| `ReadFile` | `{PresentFile=1, Fingerprint, SchemaVersion?, Id, Record}` \| `{PresentFile=1, Fingerprint, Error}` \| `{PresentFile=0, Fingerprint}` | Reads and decodes the file, producing its complete observed state. |
+| `GetState` | `{PresentState=1, Fingerprint, SchemaVersion?, Key, CurrentFileName, Error?}` \| `{PresentState=0}` | Reads the indexed state currently associated with the path. |
+| `ReadFile` | `{PresentFile=1, Fingerprint, SchemaVersion?, Key, Record}` \| `{PresentFile=1, Fingerprint, Error}` \| `{PresentFile=0, Fingerprint}` | Reads and decodes the file, producing its complete observed state. |
 
 Fingerprint is defined in [Index Data Model](./index-data-model.md#fingerprint). `GetFingerprint` does not read file contents, so it is expected to be much faster than `ReadFile`.
 
@@ -60,24 +60,24 @@ The algorithm compares the observed file and indexed state using these inputs:
 | State presence | Does the path currently have indexed state? |
 | File kind | Is the observed file a record or an error? |
 | State kind | Is the indexed state record-like or an error? |
-| Id relation | Do the observed and indexed ids match? |
+| Key relation | Do the observed and indexed keys match? |
 | Fingerprint relation | Do the observed and indexed fingerprints match? |
 | Schema relation | Do the observed and indexed schema versions match? |
 | Error relation | Do the observed and indexed errors match? |
 | Format validity | Does the file extension match the schema version format of the indexed schema version? |
 
-From the available inputs, the index reconciliation algorithm produces one of these decisions. A decision mutates at most two ids, so it is described as two parts: the `indexedId` part mutates the id the path is currently attached to in the index, and the `diskId` part mutates the id read from the file.
+From the available inputs, the index reconciliation algorithm produces one of these decisions. A decision mutates at most two keys, so it is described as two parts: the `indexedKey` part mutates the key the path is currently attached to in the index, and the `diskKey` part mutates the key read from the file.
 
-| Decision | indexedId part | diskId part | Meaning |
+| Decision | indexedKey part | diskKey part | Meaning |
 | --- | --- | --- | --- |
 | `Skip` | — | — | The observed file and indexed state are already consistent, or there is nothing that can be indexed. |
 | `ReadFile` | — | — | More data is required; read the file and continue analysis. |
-| `Delete` | `Delete` | — | Remove the path from its indexed id. |
+| `Delete` | `Delete` | — | Remove the path from its indexed key. |
 | `UpsertRecord` | — | `UpsertRecord` | Add or update readable record state. |
-| `UpsertError` | `UpsertError` | — | Add or update error state for a path whose indexed id is known. |
-| `Delete`, then `UpsertRecord` | `Delete` | `UpsertRecord` | Move the path from the indexed id to the id read from the file. |
+| `UpsertError` | `UpsertError` | — | Add or update error state for a path whose indexed key is known. |
+| `Delete`, then `UpsertRecord` | `Delete` | `UpsertRecord` | Move the path from the indexed key to the key read from the file. |
 
-An empty part changes nothing. `ReadFile` is not a terminal decision, so it has no parts at all: it continues the analysis instead of changing the index. `UpsertError` belongs to the `indexedId` part because an error file has no readable id, so error state can only be written to an already known indexed id.
+An empty part changes nothing. `ReadFile` is not a terminal decision, so it has no parts at all: it continues the analysis instead of changing the index. `UpsertError` belongs to the `indexedKey` part because an error file has no readable key, so error state can only be written to an already known indexed key.
 
 The file update algorithm produces one of these decisions:
 
@@ -88,13 +88,13 @@ The file update algorithm produces one of these decisions:
 
 #### Update the Index
 
-`Skip` completes index reconciliation without changing the index. Every other decision changes it, and each of its parts must be executed while holding the lock on the id that part mutates. [The Lock Boundary](#the-lock-boundary) explains why those locks are needed and how they are acquired, and [Chapter 3](#chapter-3-retry-decision) explains what happens when the held locks turn out not to cover every part. The executable algorithm is defined in [Chapter 5. Algorithm Implementation](#chapter-5-algorithm-implementation).
+`Skip` completes index reconciliation without changing the index. Every other decision changes it, and each of its parts must be executed while holding the lock on the key that part mutates. [The Lock Boundary](#the-lock-boundary) explains why those locks are needed and how they are acquired, and [Chapter 3](#chapter-3-retry-decision) explains what happens when the held locks turn out not to cover every part. The executable algorithm is defined in [Chapter 5. Algorithm Implementation](#chapter-5-algorithm-implementation).
 
 ### Why the Decision Model Is Exhaustive
 
-The index determines what records the database exposes to its users. A wrong decision can hide a valid record, retain a deleted record, attach a file to the wrong id, or replace useful state with an error. User data is the most important part of the database, so the decision process must explicitly cover every relevant situation.
+The index determines what records the database exposes to its users. A wrong decision can hide a valid record, retain a deleted record, attach a file to the wrong key, or replace useful state with an error. User data is the most important part of the database, so the decision process must explicitly cover every relevant situation.
 
-The direct approach would be one truth table with every combination of every input. With `N` independent binary inputs, that table has `2^N` rows and `N` input columns. For the nine modeled inputs in this rulebook, that starts with `2^9 = 512` rows. Such a table is difficult to review and mostly consists of duplicate or impossible situations. For example, the relation between file and indexed ids is unavailable when either side has no id.
+The direct approach would be one truth table with every combination of every input. With `N` independent binary inputs, that table has `2^N` rows and `N` input columns. For the nine modeled inputs in this rulebook, that starts with `2^9 = 512` rows. Such a table is difficult to review and mostly consists of duplicate or impossible situations. For example, the relation between file and indexed keys is unavailable when either side has no key.
 
 Instead, the rulebook uses a series of connected tables. Each table fixes some inputs, disables inputs that are no longer meaningful, and delegates the remaining cases to a smaller table. These tables form a decision tree. The tree is shorter than the full truth table while still making the complete reachable decision space reviewable.
 
@@ -108,15 +108,15 @@ pre-read decision tree -> ReadFile, only when required -> post-read decision tre
 
 The most important hot path is an existing readable indexed file whose fingerprint has not changed, whose file extension still matches its schema version format, and which does not require a file format update. Reading file attributes for `GetFingerprint` is nearly instantaneous compared with reading and decoding the file. In that case, the pre-read trees return `Skip` and `DoNothing`, avoiding `ReadFile` entirely.
 
-The two trees are different because they operate on different available data. Before `ReadFile`, the file id, file error, and complete post-read fingerprint are not available. After `ReadFile`, the algorithm can compare the complete observed file state with the index.
+The two trees are different because they operate on different available data. Before `ReadFile`, the file key, file error, and complete post-read fingerprint are not available. After `ReadFile`, the algorithm can compare the complete observed file state with the index.
 
 ### The Lock Boundary
 
 *This section derives the two-pass locking shape in prose and sketch pseudocode. [Chapter 5](#chapter-5-algorithm-implementation) gives the exact functions this sketch previews.*
 
-In a concurrent environment, every index mutation and file format update must happen under id locks that cover the affected records. Both operations must be based on observations confirmed while those records are locked. Otherwise, one reconciliation worker could act on an older file state and overwrite a newer index or file state observed by another worker.
+In a concurrent environment, every index mutation and file format update must happen under key locks that cover the affected records. Both operations must be based on observations confirmed while those records are locked. Otherwise, one reconciliation worker could act on an older file state and overwrite a newer index or file state observed by another worker.
 
-The strict form of the algorithm would therefore collect data and execute the decision while holding the required id locks:
+The strict form of the algorithm would therefore collect data and execute the decision while holding the required key locks:
 
 ```text
 Lock()
@@ -129,7 +129,7 @@ if either decision requires ReadFile:
 ExecuteDecisions(decisions)
 ```
 
-However, the complete lock set is not always known before the file is read. The indexed state may belong to one id, while the file on disk may contain another id. A new file may have no indexed id at all, and deciding whether an outdated file is the current file also requires its decoded id. If the algorithm locks only the ids known before the read, the decisions may still discover a different or additional id that must be locked. A strict locked implementation would then need a second pass with the correct locks:
+However, the complete lock set is not always known before the file is read. The indexed state may belong to one key, while the file on disk may contain another key. A new file may have no indexed key at all, and deciding whether an outdated file is the current file also requires its decoded key. If the algorithm locks only the keys known before the read, the decisions may still discover a different or additional key that must be locked. A strict locked implementation would then need a second pass with the correct locks:
 
 ```text
 Lock()
@@ -150,14 +150,14 @@ if either decision requires ReadFile:
 ExecuteDecisions(decisions)
 ```
 
-This first lock rarely gives a useful benefit. Most unchanged files are resolved by `Skip` and `DoNothing` before `ReadFile`, and neither result requires locked work. When a file does need to be read, the read result can be treated as speculative and checked again after the required id locks are acquired. If the fingerprint observed under the locks still matches the cached read result, the read result is still valid for the locked decisions. If the fingerprint changed, the file is read again.
+This first lock rarely gives a useful benefit. Most unchanged files are resolved by `Skip` and `DoNothing` before `ReadFile`, and neither result requires locked work. When a file does need to be read, the read result can be treated as speculative and checked again after the required key locks are acquired. If the fingerprint observed under the locks still matches the cached read result, the read result is still valid for the locked decisions. If the fingerprint changed, the file is read again.
 
-This avoids holding id locks during file I/O and decoding. It also keeps the hot path for already-current files lock-free. The first pass is used only to discover whether the index or file requires locked work and which ids it may affect. Decisions from the first pass are never executed directly.
+This avoids holding key locks during file I/O and decoding. It also keeps the hot path for already-current files lock-free. The first pass is used only to discover whether the index or file requires locked work and which keys it may affect. Decisions from the first pass are never executed directly.
 
 The final shape of the algorithm is:
 
 ```text
-without id locks:
+without key locks:
     fingerprint = GetFingerprint()
     state = GetState()
     decisions = MakePreReadDecisions(fingerprint, state)
@@ -165,9 +165,9 @@ without id locks:
         readResult = ReadFile(path)
         decisions = MakePostReadDecisions(readResult, state)
     Skip + DoNothing -> return
-    otherwise -> acquire id locks required id locks
+    otherwise -> acquire key locks required key locks
 
-with required id locks:
+with required key locks:
     fingerprint = GetFingerprint()
     state = GetState()
     decisions = MakePreReadDecisions(fingerprint, state)
@@ -191,7 +191,7 @@ Meanings:
 | `PS` | Present State | `0`, `1` | The path has indexed state. |
 | `EF` | Error File | `0`, `1` | The observed file is an error instead of a record. |
 | `ES` | Error State | `0`, `1` | The indexed state is an error instead of record-like state. |
-| `RI` | Relation Id | `same`, `different` | Relation between observed id and indexed id. |
+| `RK` | Relation Key | `same`, `different` | Relation between observed key and indexed key. |
 | `RF` | Relation Fingerprint | `same`, `different` | Relation between observed fingerprint and indexed fingerprint. |
 | `RS` | Schema Relation | `same`, `different` | Relation between observed on-disk schema version and indexed schema version. |
 | `RE` | Relation Error | `same`, `different` | Relation between observed error and indexed error. |
@@ -200,7 +200,7 @@ Meanings:
 Sets:
 
 ```text
-U = {PF, PS, EF, ES, RI, RF, RS, RE, VF}
+U = {PF, PS, EF, ES, RK, RF, RS, RE, VF}
 ```
 
 Notation:
@@ -223,9 +223,9 @@ Available = U - Fixed - Disabled - Disables
 
 | Values | Disables |
 | --- | --- |
-| `PF=0` | `{EF, RI, RF, RS, RE, VF}` |
-| `PS=0` | `{ES, RI, RF, RS, RE, VF}` |
-| `EF=1` | `{RI, RS}` |
+| `PF=0` | `{EF, RK, RF, RS, RE, VF}` |
+| `PS=0` | `{ES, RK, RF, RS, RE, VF}` |
+| `EF=1` | `{RK, RS}` |
 | `EF=0` | `{RE}` |
 | `ES=0` | `{RE}` |
 | `ES=1` | `{VF}` |
@@ -237,13 +237,13 @@ ES=1 and RF=different disable VF because the indexed schema version may no longe
 
 The executable reconciliation algorithm starts with the pre-read decision. It may decide early when the decision does not require file contents.
 
-Before `ReadFile`, the algorithm can only observe file presence and fingerprint through `GetFingerprint`, and indexed state through `GetState`. The observed file kind, observed file id, and observed on-disk schema version are not available yet, so `EF`, `RI`, and `RS` are disabled. Because `RE` compares observed and indexed errors, it is unavailable without the observed file error. `VF` needs only the path and the indexed state, so it is available before the read.
+Before `ReadFile`, the algorithm can only observe file presence and fingerprint through `GetFingerprint`, and indexed state through `GetState`. The observed file kind, observed file key, and observed on-disk schema version are not available yet, so `EF`, `RK`, and `RS` are disabled. Because `RE` compares observed and indexed errors, it is unavailable without the observed file error. `VF` needs only the path and the indexed state, so it is available before the read.
 
 #### Table 1.1. Presence
 
 ```text
 Fixed = {}
-Disabled = {EF, RI, RS, RE}
+Disabled = {EF, RK, RS, RE}
 Available = {PF, PS, ES, RF, VF}
 ```
 
@@ -258,7 +258,7 @@ Available = {PF, PS, ES, RF, VF}
 
 ```text
 Fixed = {PF=0, PS=1}
-Disabled = {EF, RI, RF, RS, RE, VF}
+Disabled = {EF, RK, RF, RS, RE, VF}
 Available = {ES}
 ```
 
@@ -273,7 +273,7 @@ The file is absent on disk, so its indexed state must be deleted.
 
 ```text
 Fixed = {PF=1, PS=1}
-Disabled = {EF, RI, RS, RE}
+Disabled = {EF, RK, RS, RE}
 Available = {ES, RF, VF}
 ```
 
@@ -288,7 +288,7 @@ Available = {ES, RF, VF}
 
 ```text
 Fixed = {PF=1, PS=1, ES=0, RF=same}
-Disabled = {EF, RI, RS, RE}
+Disabled = {EF, RK, RS, RE}
 Available = {VF}
 ```
 
@@ -325,21 +325,21 @@ Because `ReadFile` produces a new `{PresentFile, Fingerprint, SchemaVersion?}` o
 ```text
 Fixed = {}
 Disabled = {VF}
-Available = {PF, PS, EF, ES, RI, RF, RS, RE}
+Available = {PF, PS, EF, ES, RK, RF, RS, RE}
 ```
 
 | PF | PS | Disables | Available | Decision | Reason |
 | --- | --- | --- | --- | --- | --- |
-| 0 | 0 | `{EF, ES, RI, RF, RS, RE}` | `{}` | `Skip` | The file and indexed state are absent: current. |
-| 0 | 1 | `{EF, RI, RF, RS, RE}` | `{ES}` | [Table 2.2](#table-22-missing-file) | |
-| 1 | 0 | `{ES, RI, RF, RS, RE}` | `{EF}` | [Table 2.3](#table-23-new-file) | |
-| 1 | 1 | `{}` | `{EF, ES, RI, RF, RS, RE}` | [Table 2.4](#table-24-content-kind) | |
+| 0 | 0 | `{EF, ES, RK, RF, RS, RE}` | `{}` | `Skip` | The file and indexed state are absent: current. |
+| 0 | 1 | `{EF, RK, RF, RS, RE}` | `{ES}` | [Table 2.2](#table-22-missing-file) | |
+| 1 | 0 | `{ES, RK, RF, RS, RE}` | `{EF}` | [Table 2.3](#table-23-new-file) | |
+| 1 | 1 | `{}` | `{EF, ES, RK, RF, RS, RE}` | [Table 2.4](#table-24-content-kind) | |
 
 #### Table 2.2. Missing File
 
 ```text
 Fixed = {PF=0, PS=1}
-Disabled = {EF, RI, RF, RS, RE, VF}
+Disabled = {EF, RK, RF, RS, RE, VF}
 Available = {ES}
 ```
 
@@ -354,58 +354,58 @@ The file is absent on disk, so its indexed state must be deleted.
 
 ```text
 Fixed = {PF=1, PS=0}
-Disabled = {ES, RI, RF, RS, RE, VF}
+Disabled = {ES, RK, RF, RS, RE, VF}
 Available = {EF}
 ```
 
 | EF | Disables | Available | Decision | Reason |
 | --- | --- | --- | --- | --- |
 | 0 | `{}` | `{}` | `UpsertRecord` | The file is readable and absent from the index: add it. |
-| 1 | `{}` | `{}` | `Skip` | The file id is unknown, so no `RecordIndexState`, id lock, or `id <-> path` relation can be established. Keep the path as disk state only; a later successful read can add it to the index. |
+| 1 | `{}` | `{}` | `Skip` | The file key is unknown, so no `RecordIndexState`, key lock, or `key <-> path` relation can be established. Keep the path as disk state only; a later successful read can add it to the index. |
 
 #### Table 2.4. Content Kind
 
 ```text
 Fixed = {PF=1, PS=1}
 Disabled = {VF}
-Available = {EF, ES, RI, RF, RS, RE}
+Available = {EF, ES, RK, RF, RS, RE}
 ```
 
 | EF | ES | Disables | Available | Decision | Reason |
 | --- | --- | --- | --- | --- | --- |
-| 0 | 0 | `{RE}` | `{RI, RF, RS}` | [Table 2.5](#table-25-record-state-comparison) | |
-| 1 | 0 | `{RI, RS, RE}` | `{RF}` | `UpsertError` | The indexed record state differs from the file: reconcile it as error state. |
-| 0 | 1 | `{RE}` | `{RI, RF, RS}` | [Table 2.6](#table-26-record-recovery-from-error) | |
-| 1 | 1 | `{RI, RS}` | `{RF, RE}` | [Table 2.7](#table-27-error-comparison) | |
+| 0 | 0 | `{RE}` | `{RK, RF, RS}` | [Table 2.5](#table-25-record-state-comparison) | |
+| 1 | 0 | `{RK, RS, RE}` | `{RF}` | `UpsertError` | The indexed record state differs from the file: reconcile it as error state. |
+| 0 | 1 | `{RE}` | `{RK, RF, RS}` | [Table 2.6](#table-26-record-recovery-from-error) | |
+| 1 | 1 | `{RK, RS}` | `{RF, RE}` | [Table 2.7](#table-27-error-comparison) | |
 
 #### Table 2.5. Record State Comparison
 
 ```text
 Fixed = {PF=1, PS=1, EF=0, ES=0}
 Disabled = {RE, VF}
-Available = {RI, RF, RS}
+Available = {RK, RF, RS}
 ```
 
-| RI | RF | RS | Disables | Available | Decision | Reason |
+| RK | RF | RS | Disables | Available | Decision | Reason |
 | --- | --- | --- | --- | --- | --- | --- |
 | same | same | same | `{}` | `{}` | `Skip` | The indexed record matches the file: current. |
 | same | same | different | `{}` | `{}` | `UpsertRecord` | The indexed schema version must be actual. |
 | same | different | same | `{}` | `{}` | `UpsertRecord` | The indexed record must be actual. |
 | same | different | different | `{}` | `{}` | `UpsertRecord` | The indexed state must be actual. |
-| different | same | same | `{}` | `{}` | `Delete`, then `UpsertRecord` | The indexed id must be actual. |
-| different | same | different | `{}` | `{}` | `Delete`, then `UpsertRecord` | The indexed id must be actual. |
-| different | different | same | `{}` | `{}` | `Delete`, then `UpsertRecord` | The indexed id must be actual. |
-| different | different | different | `{}` | `{}` | `Delete`, then `UpsertRecord` | The indexed id must be actual. |
+| different | same | same | `{}` | `{}` | `Delete`, then `UpsertRecord` | The indexed key must be actual. |
+| different | same | different | `{}` | `{}` | `Delete`, then `UpsertRecord` | The indexed key must be actual. |
+| different | different | same | `{}` | `{}` | `Delete`, then `UpsertRecord` | The indexed key must be actual. |
+| different | different | different | `{}` | `{}` | `Delete`, then `UpsertRecord` | The indexed key must be actual. |
 
 #### Table 2.6. Record Recovery From Error
 
 ```text
 Fixed = {PF=1, PS=1, EF=0, ES=1}
 Disabled = {RE, VF}
-Available = {RI, RF, RS}
+Available = {RK, RF, RS}
 ```
 
-| RI | RF | RS | Disables | Available | Decision |
+| RK | RF | RS | Disables | Available | Decision |
 | --- | --- | --- | --- | --- | --- |
 | same | same | same | `{}` | `{}` | `UpsertRecord` |
 | same | same | different | `{}` | `{}` | `UpsertRecord` |
@@ -422,7 +422,7 @@ The indexed error state can be recovered.
 
 ```text
 Fixed = {PF=1, PS=1, EF=1, ES=1}
-Disabled = {RI, RS, VF}
+Disabled = {RK, RS, VF}
 Available = {RF, RE}
 ```
 
@@ -436,7 +436,7 @@ Available = {RF, RE}
 #### Compact Post-Read Decision Tree
 
 ```text
-ReadFile -> PF, file fingerprint, file id, file error
+ReadFile -> PF, file fingerprint, file key, file error
 Use current GetState result -> PS, ES, indexed state
 ├─ PF=0, PS=0 -> Skip
 ├─ PF=0, PS=1 -> Delete
@@ -445,13 +445,13 @@ Use current GetState result -> PS, ES, indexed state
 │  └─ EF=1 -> Skip
 └─ PF=1, PS=1
    ├─ EF=0, ES=0
-   │  ├─ RI=same, RF=same, RS=same -> Skip
-   │  ├─ RI=same, otherwise        -> UpsertRecord
-   │  └─ RI=different              -> Delete, then UpsertRecord
+   │  ├─ RK=same, RF=same, RS=same -> Skip
+   │  ├─ RK=same, otherwise        -> UpsertRecord
+   │  └─ RK=different              -> Delete, then UpsertRecord
    ├─ EF=1, ES=0 -> UpsertError
    ├─ EF=0, ES=1
-   │  ├─ RI=same      -> UpsertRecord
-   │  └─ RI=different -> Delete, then UpsertRecord
+   │  ├─ RK=same      -> UpsertRecord
+   │  └─ RK=different -> Delete, then UpsertRecord
    └─ EF=1, ES=1
       ├─ RF=same, RE=same -> Skip
       └─ otherwise        -> UpsertError
@@ -461,11 +461,11 @@ Use current GetState result -> PS, ES, indexed state
 
 File reconciliation produces two independent decisions. The reconciliation decision from Chapter 2 determines whether and how the index should change. The retry decision determines whether the complete reconciliation operation should run again and, if so, which delay policy the scheduler should use.
 
-A retry does not imply that the reconciliation decision failed. For example, a transient read error can be written to an already known indexed id while still requesting another reconciliation attempt because the error may disappear. Conversely, a persistent read error can be represented in the index without requesting another attempt.
+A retry does not imply that the reconciliation decision failed. For example, a transient read error can be written to an already known indexed key while still requesting another reconciliation attempt because the error may disappear. Conversely, a persistent read error can be represented in the index without requesting another attempt.
 
-Reconciliation can also discover that the held id locks do not cover the ids required by the current decision. This is where the two parts of a decision stop being an abstraction: the `indexedId` part may be covered while the `diskId` part is not. The covered part executes, and the remaining part cannot execute safely. Only now can that leftover be accounted for, because the required ids are already known and a retry can acquire the correct locks and finish the decision from the current disk state.
+Reconciliation can also discover that the held key locks do not cover the keys required by the current decision. This is where the two parts of a decision stop being an abstraction: the `indexedKey` part may be covered while the `diskKey` part is not. The covered part executes, and the remaining part cannot execute safely. Only now can that leftover be accounted for, because the required keys are already known and a retry can acquire the correct locks and finish the decision from the current disk state.
 
-The order matters and is not symmetric. The `indexedId` part detaches the path from its indexed id, which is always safe to do on its own. The `diskId` part attaches the path to the id read from the file, which is not safe while the path is still attached to another id. A decision may therefore stop after its `indexedId` part, but never after its `diskId` part alone.
+The order matters and is not symmetric. The `indexedKey` part detaches the path from its indexed key, which is always safe to do on its own. The `diskKey` part attaches the path to the key read from the file, which is not safe while the path is still attached to another key. A decision may therefore stop after its `indexedKey` part, but never after its `diskKey` part alone.
 
 This chapter defines only the retry decision produced by reconciliation. It does not define the scheduler implementation. A scheduler may use any queue and backoff algorithm that preserves the following contract:
 
@@ -475,7 +475,7 @@ This chapter defines only the retry decision produced by reconciliation. It does
 | `RetryWithBackoff` | Schedule another attempt using the continuing backoff progression. |
 | `RetryWithMinBackoff` | Schedule another attempt using the minimum delay and restart the backoff progression. |
 
-The retry decision is evaluated before every normal return from full or partial reconciliation. It uses the latest file read result available on that return path and whether an id lock mismatch prevented the reconciliation decision from being executed.
+The retry decision is evaluated before every normal return from full or partial reconciliation. It uses the latest file read result available on that return path and whether a key lock mismatch prevented the reconciliation decision from being executed.
 
 As in Chapter 2, the complete input space is defined by a small set of values:
 
@@ -483,15 +483,15 @@ As in Chapter 2, the complete input space is defined by a small set of values:
 | --- | --- | --- | --- |
 | `EF` | Error File | `0`, `1` | Did the latest file read produce an error? |
 | `TE` | Transient Error | `0`, `1` | Is the file read error transient? |
-| `IM` | Id Lock Mismatch | `0`, `1` | Do the held id locks fail to cover the ids required by the reconciliation decision? |
+| `KM` | Key Lock Mismatch | `0`, `1` | Do the held key locks fail to cover the keys required by the reconciliation decision? |
 
 Sets:
 
 ```text
-R = {EF, TE, IM}
+R = {EF, TE, KM}
 ```
 
-The retry decision does not depend on which reconciliation decision was selected. It depends only on the read error and whether the selected decision can be executed under the held id locks.
+The retry decision does not depend on which reconciliation decision was selected. It depends only on the read error and whether the selected decision can be executed under the held key locks.
 
 ### Availability Rules
 
@@ -504,20 +504,20 @@ The retry decision does not depend on which reconciliation decision was selected
 ```text
 Fixed = {}
 Disabled = {}
-Available = {EF, TE, IM}
+Available = {EF, TE, KM}
 ```
 
-| EF | IM | Disables | Available | Decision | Reason |
+| EF | KM | Disables | Available | Decision | Reason |
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 | `{TE}` | `{}` | `Complete` | No retry condition was observed. |
-| 0 | 1 | `{TE}` | `{}` | `RetryWithMinBackoff` | The decision cannot execute under the held locks, but the required ids are now known. Retry with the minimum delay to acquire the correct locks. |
+| 0 | 1 | `{TE}` | `{}` | `RetryWithMinBackoff` | The decision cannot execute under the held locks, but the required keys are now known. Retry with the minimum delay to acquire the correct locks. |
 | 1 | 0 | `{}` | `{TE}` | [Table 3.2](#table-32-read-error-persistence) | |
-| 1 | 1 | `{}` | `{TE}` | [Table 3.3](#table-33-id-lock-mismatch-precedence) | |
+| 1 | 1 | `{}` | `{TE}` | [Table 3.3](#table-33-key-lock-mismatch-precedence) | |
 
 #### Table 3.2. Read Error Persistence
 
 ```text
-Fixed = {EF=1, IM=0}
+Fixed = {EF=1, KM=0}
 Disabled = {}
 Available = {TE}
 ```
@@ -528,29 +528,29 @@ Available = {TE}
 | 1 | `{}` | `{}` | `RetryWithBackoff` | A transient error may disappear, so retry while continuing the backoff progression. |
 
 
-#### Table 3.3. Id Lock Mismatch Precedence
+#### Table 3.3. Key Lock Mismatch Precedence
 
 ```text
-Fixed = {EF=1, IM=1}
+Fixed = {EF=1, KM=1}
 Disabled = {}
 Available = {TE}
 ```
 
 | TE | Disables | Available | Decision | Reason |
 | --- | --- | --- | --- | --- |
-| 0 | `{}` | `{}` | `RetryWithMinBackoff` | The error could not be written to the index under the held locks. The required ids are now known, so retry with the minimum delay. |
-| 1 | `{}` | `{}` | `RetryWithMinBackoff` | The id lock mismatch takes priority for this attempt. Retry with the minimum delay using the now-known ids. If the transient error persists after the lock mismatch is resolved, a later attempt will continue with regular backoff. |
+| 0 | `{}` | `{}` | `RetryWithMinBackoff` | The error could not be written to the index under the held locks. The required keys are now known, so retry with the minimum delay. |
+| 1 | `{}` | `{}` | `RetryWithMinBackoff` | The key lock mismatch takes priority for this attempt. Retry with the minimum delay using the now-known keys. If the transient error persists after the lock mismatch is resolved, a later attempt will continue with regular backoff. |
 
 #### Compact Retry Decision Tree
 
 ```text
-Retry inputs -> EF, TE, IM
-├─ IM=1             -> RetryWithMinBackoff
+Retry inputs -> EF, TE, KM
+├─ KM=1             -> RetryWithMinBackoff
 ├─ EF=1, TE=1       -> RetryWithBackoff
 └─ otherwise         -> Complete
 ```
 
-The id lock mismatch branch comes first because it prevented the current reconciliation decision from executing and the required lock set is already known. Once that mismatch is resolved, a transient read error that remains follows the regular backoff branch on subsequent attempts.
+The key lock mismatch branch comes first because it prevented the current reconciliation decision from executing and the required lock set is already known. Once that mismatch is resolved, a transient read error that remains follows the regular backoff branch on subsequent attempts.
 
 ## Chapter 4. File Format Update
 
@@ -560,9 +560,9 @@ This chapter uses `SchemaVersion`, `CurrentSchemaVersion`, `CurrentFileName`, an
 
 `ReadFile` converts a record to `CurrentSchemaVersion` and returns it alongside the file's original on-disk `SchemaVersion`; this conversion happens in memory and does not itself change the file on disk. Updating the file requires writing the record back to disk in the current schema version format and then writing the resulting new file state to the index.
 
-The file update is part of full reconciliation: it uses an already obtained `ReadResult`, runs under the same id locks, and changes the observed file state, which must then be reflected in the index. A user operation that reads a file on its own does not trigger this update — it may return the converted record without waiting for an additional disk write. The update happens later, in a background reconciliation pass.
+The file update is part of full reconciliation: it uses an already obtained `ReadResult`, runs under the same key locks, and changes the observed file state, which must then be reflected in the index. A user operation that reads a file on its own does not trigger this update — it may return the converted record without waiting for an additional disk write. The update happens later, in a background reconciliation pass.
 
-`FileUpdateIntent` is determined alongside `IndexDecision` during the Pre-Read and Post-Read Decisions. The final `FileUpdateDecision` is made after the `IndexDecision` from [Chapter 2](#chapter-2-decision-tables) has been applied to the index. This ordering lets the index first establish the up-to-date path-to-id relation and recalculate `CurrentFileName`. Only then can reconciliation reliably determine whether the processed file is the one selected by `CurrentFileName`.
+`FileUpdateIntent` is determined alongside `IndexDecision` during the Pre-Read and Post-Read Decisions. The final `FileUpdateDecision` is made after the `IndexDecision` from [Chapter 2](#chapter-2-decision-tables) has been applied to the index. This ordering lets the index first establish the up-to-date path-to-key relation and recalculate `CurrentFileName`. Only then can reconciliation reliably determine whether the processed file is the one selected by `CurrentFileName`.
 
 ```text
 make Pre-Read IndexDecision and FileUpdateIntent
@@ -586,7 +586,7 @@ The file update trees use the inputs, availability rules, and observation bounda
 
 ```text
 M = (U - {VF}) ∪ {AS, CF}
-  = {PF, PS, EF, ES, RI, RF, RS, RE, AS, CF}
+  = {PF, PS, EF, ES, RK, RF, RS, RE, AS, CF}
 ```
 
 ### Availability Rules
@@ -633,7 +633,7 @@ The pre-read tree determines whether the file must be read to update its schema 
 
 ```text
 Fixed = {}
-Disabled = {EF, RI, RS, RE}
+Disabled = {EF, RK, RS, RE}
 Available = {PF, PS, ES, RF, AS, CF}
 ```
 
@@ -641,14 +641,14 @@ Available = {PF, PS, ES, RF, AS, CF}
 | --- | --- | --- | --- | --- | --- |
 | 0 | 0 | `{ES, RF, AS, CF}` | `{}` | `DoNothing` | There is no file to update. |
 | 0 | 1 | `{RF, AS, CF}` | `{ES}` | [Table 4.2](#table-42-missing-file) | |
-| 1 | 0 | `{ES, RF, AS, CF}` | `{}` | `ReadFile`, then [Post-Read Decision](#post-read-file-update-intent) | The file must be read to determine its id, schema version, and relation to the current record. |
+| 1 | 0 | `{ES, RF, AS, CF}` | `{}` | `ReadFile`, then [Post-Read Decision](#post-read-file-update-intent) | The file must be read to determine its key, schema version, and relation to the current record. |
 | 1 | 1 | `{}` | `{ES, RF, AS, CF}` | [Table 4.3](#table-43-existing-file) | |
 
 #### Table 4.2. Missing File
 
 ```text
 Fixed = {PF=0, PS=1}
-Disabled = {EF, RI, RF, RS, RE, AS, CF}
+Disabled = {EF, RK, RF, RS, RE, AS, CF}
 Available = {ES}
 ```
 
@@ -661,7 +661,7 @@ Available = {ES}
 
 ```text
 Fixed = {PF=1, PS=1}
-Disabled = {EF, RI, RS, RE}
+Disabled = {EF, RK, RS, RE}
 Available = {ES, RF, AS, CF}
 ```
 
@@ -676,7 +676,7 @@ Available = {ES, RF, AS, CF}
 
 ```text
 Fixed = {PF=1, PS=1, ES=0, RF=same}
-Disabled = {EF, RI, RS, RE}
+Disabled = {EF, RK, RS, RE}
 Available = {AS, CF}
 ```
 
@@ -696,7 +696,7 @@ The post-read tree runs after a read attempt and determines `FileUpdateIntent` a
 M_post = {PF, EF, AS}
 ```
 
-`PS`, `ES`, `RI`, `RF`, `RS`, and `RE` are not inputs to this tree and do not affect `FileUpdateIntent`. `CF` is also unavailable at this stage and will be calculated after executing `IndexDecision`.
+`PS`, `ES`, `RK`, `RF`, `RS`, and `RE` are not inputs to this tree and do not affect `FileUpdateIntent`. `CF` is also unavailable at this stage and will be calculated after executing `IndexDecision`.
 
 #### Table 4.5. Presence
 
@@ -787,8 +787,8 @@ IndexDecision=ReadFile OR FileUpdateIntent=ReadFile
 #### Post-Read Decision
 
 ```text
-Post-read observation -> PF, PS, EF, ES, RI, RF, RS, RE, AS
-├─ IndexDecision inputs      -> PF, PS, EF, ES, RI, RF, RS, RE
+Post-read observation -> PF, PS, EF, ES, RK, RF, RS, RE, AS
+├─ IndexDecision inputs      -> PF, PS, EF, ES, RK, RF, RS, RE
 │  └─ Compact Post-Read Decision Tree from Chapter 2
 └─ FileUpdateIntent inputs   -> PF, EF, AS
    ├─ PF=0                 -> DoNothing
@@ -822,16 +822,16 @@ Given the model and decision tables from the previous chapters, the algorithm ps
 ```text
 RetryDecision Reconcile(path)
 
-    # Pass 1: no id locks. Decisions are discovered here, never executed.
+    # Pass 1: no key locks. Decisions are discovered here, never executed.
     pass1 = Decide(path, readCache: none)
 
     if pass1.indexDecision is Skip AND pass1.fileUpdateIntent is DoNothing:
         return MakeRetryDecision(pass1.lastReadResult)       # hot path: nothing to do
     else
-        requiredIdLocks1 = GetRequiredIdLocks(
+        requiredKeyLocks1 = GetRequiredKeyLocks(
             pass1.indexDecision,
             pass1.fileUpdateIntent)
-        acquiredLocks = Acquire(requiredIdLocks1)
+        acquiredLocks = Acquire(requiredKeyLocks1)
 
         # Pass 2: the same two steps, now under the locks. Only these decisions may execute.
         pass2 = Decide(path, readCache: pass1.lastReadResult)
@@ -841,15 +841,15 @@ RetryDecision Reconcile(path)
         else
             # Each part runs under the lock it needs, in the order given by the decision table.
             # The index goes first: it recalculates CurrentFileName for the file update.
-            if acquiredLocks.Cover(pass2.indexDecision.IndexedIdPart)
-                Execute(pass2.indexDecision.IndexedIdPart, path)
+            if acquiredLocks.Cover(pass2.indexDecision.IndexedKeyPart)
+                Execute(pass2.indexDecision.IndexedKeyPart, path)
 
-                if acquiredLocks.Cover(pass2.indexDecision.DiskIdPart)
-                    Execute(pass2.indexDecision.DiskIdPart, path)
+                if acquiredLocks.Cover(pass2.indexDecision.DiskKeyPart)
+                    Execute(pass2.indexDecision.DiskKeyPart, path)
 
                     switch pass2.fileUpdateIntent
                     case UpdateIfCurrentFile:
-                        currentFile = IsCurrentFile(pass2.lastReadResult.Id, path)
+                        currentFile = IsCurrentFile(pass2.lastReadResult.Key, path)
                         fileUpdateDecision = MakeFileUpdateDecision(
                             pass2.fileUpdateIntent,
                             currentFile)
@@ -867,10 +867,10 @@ RetryDecision Reconcile(path)
                         return MakeRetryDecision(pass2.lastReadResult)
 
                 else
-                    # The diskId part is not covered: it waits for the next attempt.
-                    return MakeRetryDecision(pass2.lastReadResult, idLockMismatch: true)
+                    # The diskKey part is not covered: it waits for the next attempt.
+                    return MakeRetryDecision(pass2.lastReadResult, keyLockMismatch: true)
             else
-                return MakeRetryDecision(pass2.lastReadResult, idLockMismatch: true)
+                return MakeRetryDecision(pass2.lastReadResult, keyLockMismatch: true)
 
 DecisionPass Decide(path, readCache)
     fingerprint = GetFingerprint(path)
@@ -899,19 +899,19 @@ ReadResult ResolveReadFile(path, readCache, fingerprint)
         return ReadFile(path)
 ```
 
-Here, `Reconcile` represents full reconciliation. The first pass discovers whether either the index or the file requires locked work and which ids that work may affect. The second pass confirms both decisions under those id locks. A pass is complete without locks only when its `IndexDecision` is `Skip` and its `FileUpdateIntent` is `DoNothing`.
+Here, `Reconcile` represents full reconciliation. The first pass discovers whether either the index or the file requires locked work and which keys that work may affect. The second pass confirms both decisions under those key locks. A pass is complete without locks only when its `IndexDecision` is `Skip` and its `FileUpdateIntent` is `DoNothing`.
 
-`GetRequiredIdLocks` returns the ids that must be locked to execute `IndexDecision` and `FileUpdateIntent`. For `IndexDecision` these are the ids of its parts. `FileUpdateIntent` can require a lock of its own, because a file may only be changed while its id is locked.
+`GetRequiredKeyLocks` returns the keys that must be locked to execute `IndexDecision` and `FileUpdateIntent`. For `IndexDecision` these are the keys of its parts. `FileUpdateIntent` can require a lock of its own, because a file may only be changed while its key is locked.
 
-The nesting of the two lock checks is what implements the asymmetry described in [Chapter 3](#chapter-3-retry-decision). The `diskId` part is unreachable without having executed the `indexedId` part first, so a decision can stop after its `indexedId` part but can never execute its `diskId` part alone. Lock mismatch therefore never rolls back already safe work: the covered part stays applied, and `RetryWithMinBackoff` carries the rest to the next attempt.
+The nesting of the two lock checks is what implements the asymmetry described in [Chapter 3](#chapter-3-retry-decision). The `diskKey` part is unreachable without having executed the `indexedKey` part first, so a decision can stop after its `indexedKey` part but can never execute its `diskKey` part alone. Lock mismatch therefore never rolls back already safe work: the covered part stays applied, and `RetryWithMinBackoff` carries the rest to the next attempt.
 
-After the second pass, the algorithm first executes both parts of `IndexDecision`. This establishes the current path-to-id relation and recalculates `CurrentFileName`. Only then does it resolve `UpdateIfCurrentFile` into a final `FileUpdateDecision`. A successful `UpdateFile` produces a new fingerprint and current physical schema version; `ReconcileWriteResult` immediately reflects that new file state in the index while the same id lock is still held.
+After the second pass, the algorithm first executes both parts of `IndexDecision`. This establishes the current path-to-key relation and recalculates `CurrentFileName`. Only then does it resolve `UpdateIfCurrentFile` into a final `FileUpdateDecision`. A successful `UpdateFile` produces a new fingerprint and current physical schema version; `ReconcileWriteResult` immediately reflects that new file state in the index while the same key lock is still held.
 
 `Decide` implements one complete decision pass. It collects the pre-read inputs and produces both `IndexDecision` and `FileUpdateIntent`. It crosses the read boundary when either decision requires `ReadFile`, then recalculates both decisions from the post-read observation. It carries the latest read result so the second pass can reuse the same file observation when the fingerprint still matches and so the retry decision can inspect the latest read error. When the current pass does not read the file, the cached result from the previous pass remains the latest read result.
 
 `ResolveReadFile` reads the file or returns the cached state.
 
-`MakeRetryDecision` maps the available read error and id lock state through the tables from Chapter 3.
+`MakeRetryDecision` maps the available read error and key lock state through the tables from Chapter 3.
 
 ### Implementation Architecture
 
@@ -946,15 +946,15 @@ MakeFileUpdateDecision(fileUpdateIntent, currentFile)
     -> FileUpdateDecision
 ```
 
-`DecisionExecutor` executes one part at a time under the id lock that part requires. It does not choose when to read a file, when to acquire locks, or when to retry. `FileReconciler` gives it the `indexedId` part, then the `diskId` part, then the `FileUpdateDecision` when selected and reconciles a successful write result into the index:
+`DecisionExecutor` executes one part at a time under the key lock that part requires. It does not choose when to read a file, when to acquire locks, or when to retry. `FileReconciler` gives it the `indexedKey` part, then the `diskKey` part, then the `FileUpdateDecision` when selected and reconciles a successful write result into the index:
 
 | Decision kind | Part or decision | Executor action |
 | --- | --- | --- |
 | `IndexDecision` | empty part | Do not change the index. |
-| `IndexDecision` | `Delete` | Remove the path from the indexed id. |
-| `IndexDecision` | `UpsertRecord` | Add or refresh readable record state on the id read from the file. |
-| `IndexDecision` | `UpsertError` | Add or refresh error state on the indexed id: the read error, or the format error when the pre-read decision found `VF=0`. |
+| `IndexDecision` | `Delete` | Remove the path from the indexed key. |
+| `IndexDecision` | `UpsertRecord` | Add or refresh readable record state on the key read from the file. |
+| `IndexDecision` | `UpsertError` | Add or refresh error state on the indexed key: the read error, or the format error when the pre-read decision found `VF=0`. |
 | `FileUpdateDecision` | `DoNothing` | Do not change the file. |
 | `FileUpdateDecision` | `UpdateFile` | Atomically write the decoded record in the current schema version format and reflect the successful write result in the index. |
 
-`RetryDecisionMaker` owns the pure retry tables from Chapter 3. It has no file system access, no index mutation access, and no scheduling logic. Before each normal return, `FileReconciler` gives it the latest available read error and the id lock mismatch state. The resulting retry decision is returned to the scheduler.
+`RetryDecisionMaker` owns the pure retry tables from Chapter 3. It has no file system access, no index mutation access, and no scheduling logic. Before each normal return, `FileReconciler` gives it the latest available read error and the key lock mismatch state. The resulting retry decision is returned to the scheduler.

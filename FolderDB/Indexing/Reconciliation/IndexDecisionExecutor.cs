@@ -42,7 +42,7 @@ internal class IndexDecisionExecutor<TKey, TRecord, TProjection>(RecordStore<TKe
                     IndexOperationResult.Applied => IndexDecisionExecutionResult.Applied,
                     IndexOperationResult.NoChanges =>
                         throw new InvalidOperationException("Upsert operation did not apply successfully."),
-                    IndexOperationResult.BlockedByAnotherId => IndexDecisionExecutionResult.IdLockMismatch,
+                    IndexOperationResult.BlockedByAnotherKey => IndexDecisionExecutionResult.KeyLockMismatch,
                     _ => throw new ArgumentOutOfRangeException(nameof(result), result, null)
                 };
 

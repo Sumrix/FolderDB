@@ -131,27 +131,27 @@ public class RecordScopedIndexEngineTests : IDisposable
     }
 
     [Fact]
-    public async Task Upsert_WhenFileBelongsToAnotherId_ReturnsBlockedAndKeepsOriginalOwner()
+    public async Task Upsert_WhenFileBelongsToAnotherKey_ReturnsBlockedAndKeepsOriginalOwner()
     {
         await using var engine = await CreateNoProjectionEngineAsync();
         var fp = new FileFingerprint(DateTime.UnixEpoch, 1, true);
 
         engine.Upsert("id-1", "shared.json", fp, 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
         var result = engine.Upsert("id-2", "shared.json", fp, 1, new TestRecord("id-2", "value"));
-        result.Should().Be(IndexOperationResult.BlockedByAnotherId);
+        result.Should().Be(IndexOperationResult.BlockedByAnotherKey);
         engine.Records.ContainsKey("id-2").Should().BeFalse();
     }
 
     [Fact]
-    public async Task DeleteFile_WhenFileBelongsToAnotherId_ReturnsBlockedAndKeepsOriginalOwner()
+    public async Task DeleteFile_WhenFileBelongsToAnotherKey_ReturnsBlockedAndKeepsOriginalOwner()
     {
         await using var engine = await CreateNoProjectionEngineAsync();
         var fp = new FileFingerprint(DateTime.UnixEpoch, 1, true);
 
         engine.Upsert("id-1", "shared.json", fp, 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
 
-        engine.DeleteFile("id-2", "shared.json").Should().Be(IndexOperationResult.BlockedByAnotherId);
-        engine.Files["shared.json"].Record.Id.Should().Be("id-1");
+        engine.DeleteFile("id-2", "shared.json").Should().Be(IndexOperationResult.BlockedByAnotherKey);
+        engine.Files["shared.json"].Record.Key.Should().Be("id-1");
         engine.Records.ContainsKey("id-2").Should().BeFalse();
     }
 
@@ -166,7 +166,7 @@ public class RecordScopedIndexEngineTests : IDisposable
     }
 
     [Fact]
-    public async Task CommitReservedFileName_WhenReservedBySameId_CommitsAndUpdatesCurrent()
+    public async Task CommitReservedFileName_WhenReservedBySameKey_CommitsAndUpdatesCurrent()
     {
         await using var engine = await CreateNoProjectionEngineAsync();
         const string fileName = "alpha.json";
@@ -278,7 +278,7 @@ public class RecordScopedIndexEngineTests : IDisposable
             unchecked((int)0x80070005));
         var fingerprint = new FileFingerprint(DateTime.UnixEpoch, 1, true);
         var state = new CollectionIndexState<string, string>(StringComparer.Ordinal);
-        var record = new RecordIndexState<string, string> { Id = "id-1" };
+        var record = new RecordIndexState<string, string> { Key = "id-1" };
         var file = new FileIndexState<string, string>
         {
             Record = record,
@@ -326,25 +326,25 @@ public class RecordScopedIndexEngineTests : IDisposable
             .OrderBy(static kv => kv.Key, StringComparer.Ordinal)
             .Select(static kv => new RecordSnapshot(
                 kv.Key,
-                kv.Value.Id,
+                kv.Value.Key,
                 kv.Value.CurrentFileName,
                 kv.Value.Files.OrderBy(static f => f.Key, StringComparer.Ordinal)
-                    .Select(static f => new FileSnapshot(f.Key, GetOwnerId(f.Value), f.Value.Status, f.Value.Fingerprint))
+                    .Select(static f => new FileSnapshot(f.Key, GetOwnerKey(f.Value), f.Value.Status, f.Value.Fingerprint))
                     .ToArray()))
             .ToArray();
 
         var files = engine.Files
             .OrderBy(static kv => kv.Key, StringComparer.Ordinal)
-            .Select(static kv => new FileSnapshot(kv.Key, GetOwnerId(kv.Value), kv.Value.Status, kv.Value.Fingerprint))
+            .Select(static kv => new FileSnapshot(kv.Key, GetOwnerKey(kv.Value), kv.Value.Status, kv.Value.Fingerprint))
             .ToArray();
 
         return new(records, files);
     }
 
-    private static string? GetOwnerId(IReadOnlyFileIndexState<string, NoProjection> file) =>
-        (file as FileIndexState<string, NoProjection>)?.Record?.Id;
+    private static string? GetOwnerKey(IReadOnlyFileIndexState<string, NoProjection> file) =>
+        (file as FileIndexState<string, NoProjection>)?.Record?.Key;
 
     private sealed record IndexSnapshot(RecordSnapshot[] Records, FileSnapshot[] Files);
-    private sealed record RecordSnapshot(string Key, string Id, string CurrentFileName, FileSnapshot[] Files);
-    private sealed record FileSnapshot(string FileName, string? OwnerId, FileIndexStatus Status, FileFingerprint Fingerprint);
+    private sealed record RecordSnapshot(string Key, string RecordKey, string CurrentFileName, FileSnapshot[] Files);
+    private sealed record FileSnapshot(string FileName, string? OwnerKey, FileIndexStatus Status, FileFingerprint Fingerprint);
 }

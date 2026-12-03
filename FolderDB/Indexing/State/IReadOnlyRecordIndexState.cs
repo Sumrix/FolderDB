@@ -7,7 +7,7 @@ namespace FolderDB.Indexing.State;
 /// </summary>
 public interface IReadOnlyRecordIndexState<TKey, TProjection>
 {
-    TKey Id { get; }
+    TKey Key { get; }
 
     string CurrentFileName { get; }
 

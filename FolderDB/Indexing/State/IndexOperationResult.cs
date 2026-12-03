@@ -9,5 +9,5 @@ public enum IndexOperationResult
 
     NoChanges,
 
-    BlockedByAnotherId
+    BlockedByAnotherKey
 }

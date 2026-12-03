@@ -215,14 +215,14 @@ public class FolderStore : IFolderStore
     /// <remarks>
     /// Opening takes longer the first time the store is opened in a directory, or after its index cache was discarded.
     /// </remarks>
-    /// <typeparam name="TKey">The type of the record id.</typeparam>
+    /// <typeparam name="TKey">The type of the record key.</typeparam>
     /// <typeparam name="TRecord">The record type stored in the collection.</typeparam>
     /// <param name="path">
     /// The path to the store, specified as a relative or absolute path.
     /// A relative path is interpreted as relative to the current working directory.
     /// The directory that holds the collection is created when missing.
     /// </param>
-    /// <param name="key">The delegate that returns the id of a record.</param>
+    /// <param name="key">The delegate that returns the key of a record.</param>
     /// <param name="options">Options to control the behavior of the store.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A task that returns the opened <see cref="IFolderRecordCollection{TKey, TRecord}"/> instance.</returns>
@@ -370,7 +370,7 @@ public class FolderStore : IFolderStore
     /// <summary>
     /// Gets the collection that stores <typeparamref name="TRecord"/>.
     /// </summary>
-    /// <typeparam name="TKey">The type of the record id the collection was defined with.</typeparam>
+    /// <typeparam name="TKey">The type of the record key the collection was defined with.</typeparam>
     /// <typeparam name="TRecord">The record type the collection stores.</typeparam>
     /// <returns>The collection that stores <typeparamref name="TRecord"/>.</returns>
     /// <exception cref="ObjectDisposedException">The store has been disposed.</exception>
@@ -387,7 +387,7 @@ public class FolderStore : IFolderStore
     /// <summary>
     /// Gets the collection that stores <typeparamref name="TRecord"/>, together with its projection index.
     /// </summary>
-    /// <typeparam name="TKey">The type of the record id the collection was defined with.</typeparam>
+    /// <typeparam name="TKey">The type of the record key the collection was defined with.</typeparam>
     /// <typeparam name="TRecord">The record type the collection stores.</typeparam>
     /// <typeparam name="TProjection">The projection type the collection was defined with.</typeparam>
     /// <returns>

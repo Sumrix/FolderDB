@@ -189,7 +189,7 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
         return new CollectionIndex<TKey, TRecord, TProjection>(engine, collectionContext);
     }
 
-    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     /// <exception cref="FileOperationException">
     /// The record file could not be read.
     ///
@@ -198,14 +198,14 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     /// Its content could not be decoded.
     /// </exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    public Task<TRecord?> GetAsync(TKey id, CancellationToken cancellationToken = default) => _processor.GetAsync(id, cancellationToken);
+    public Task<TRecord?> GetAsync(TKey key, CancellationToken cancellationToken = default) => _processor.GetAsync(key, cancellationToken);
 
     /// <exception cref="ArgumentNullException">
     /// <paramref name="record"/> is <see langword="null"/>.
     ///
     /// -or-
     ///
-    /// The id of the provided <paramref name="record"/> is <see langword="null"/>.
+    /// The key of the provided <paramref name="record"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
@@ -233,21 +233,21 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     public Task UpsertAsync(TRecord record, CancellationToken cancellationToken = default) => _processor.UpsertAsync(record, cancellationToken);
 
-    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     /// <exception cref="FileOperationException">The record file could not be deleted.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    public Task DeleteAsync(TKey id, CancellationToken cancellationToken = default) => _processor.DeleteAsync(id, cancellationToken);
+    public Task DeleteAsync(TKey key, CancellationToken cancellationToken = default) => _processor.DeleteAsync(key, cancellationToken);
 
-    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    public Task<ReadResult<TRecord>> TryGetAsync(TKey id, CancellationToken cancellationToken = default) => _processor.TryGetAsync(id, cancellationToken);
+    public Task<ReadResult<TRecord>> TryGetAsync(TKey key, CancellationToken cancellationToken = default) => _processor.TryGetAsync(key, cancellationToken);
 
     /// <exception cref="ArgumentNullException">
     /// <paramref name="record"/> is <see langword="null"/>.
     ///
     /// -or-
     ///
-    /// The id of the provided <paramref name="record"/> is <see langword="null"/>.
+    /// The key of the provided <paramref name="record"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="FileNameGenerationException">
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
@@ -268,9 +268,9 @@ public class CollectionEngine<TKey, TRecord, TProjection> :
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     public Task<OperationResult> TryUpsertAsync(TRecord record, CancellationToken cancellationToken = default) => _processor.TryUpsertAsync(record, cancellationToken);
 
-    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    public Task<OperationResult> TryDeleteAsync(TKey id, CancellationToken cancellationToken = default) => _processor.TryDeleteAsync(id, cancellationToken);
+    public Task<OperationResult> TryDeleteAsync(TKey key, CancellationToken cancellationToken = default) => _processor.TryDeleteAsync(key, cancellationToken);
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     public Task FlushAsync(CancellationToken cancellationToken = default) => _index.FlushAsync(cancellationToken);
