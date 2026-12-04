@@ -8,7 +8,7 @@ using FolderDB.Runtime;
 
 namespace FolderDB.Indexing;
 
-public class CollectionIndex<TKey, TRecord, TProjection>(
+internal class CollectionIndex<TKey, TRecord, TProjection>(
     IRecordScopedIndexEngine<TKey, TRecord, TProjection> engine,
     CollectionContext<TKey, TRecord, TProjection> context) : IAsyncDisposable
     where TKey : notnull

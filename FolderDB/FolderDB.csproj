@@ -4,7 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <!-- Not for shipping docs, but for the checks it turns on: unresolved cref, param name typos.
-         1591 stays off: public types of the third level carry no xml documentation by design. -->
+         1591 stays off until all public members are documented. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
     <IsAotCompatible>true</IsAotCompatible>
@@ -42,6 +42,10 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.1" />
     <PackageReference Include="Nito.AsyncEx.Coordination" Version="5.1.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FolderDB.Tests" />
   </ItemGroup>
 
 </Project>

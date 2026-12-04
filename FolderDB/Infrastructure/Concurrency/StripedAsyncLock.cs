@@ -8,7 +8,7 @@ namespace FolderDB.Infrastructure.Concurrency;
 /// <summary>
 /// Striped async mutex keyed by a value.
 /// </summary>
-public class StripedAsyncLock<TKey>(int stripeCountPow2, IEqualityComparer<TKey>? comparer = null)
+internal class StripedAsyncLock<TKey>(int stripeCountPow2, IEqualityComparer<TKey>? comparer = null)
     : StripedBase<TKey, AsyncLock>(stripeCountPow2, static () => new AsyncLock(), comparer)
     where TKey : notnull
 {

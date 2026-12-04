@@ -5,7 +5,7 @@ using FolderDB.Codecs;
 
 namespace FolderDB.Runtime;
 
-public sealed class CollectionContext<TKey, TRecord, TProjection>
+internal sealed class CollectionContext<TKey, TRecord, TProjection>
 {
     public required string Name { get; init; }
     public required Func<TRecord, TKey> GetKey { get; init; }

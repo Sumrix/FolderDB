@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FolderDB.Infrastructure.Watching;
 
-public class PathWatcher : IDisposable
+internal class PathWatcher : IDisposable
 {
     private readonly FileSystemWatcher _watcher;
     private readonly ILogger<PathWatcher> _logger;

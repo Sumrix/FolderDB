@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 
 namespace FolderDB.Runtime;
 
-public interface ICollectionEngine : IAsyncDisposable
+internal interface ICollectionEngine : IAsyncDisposable
 {
     void RequestDirectoryReconcile();
     Task FlushAsync(CancellationToken cancellationToken = default);

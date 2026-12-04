@@ -10,7 +10,7 @@ using Nito.AsyncEx;
 
 namespace FolderDB.Indexing;
 
-public class AutoSaver : IAsyncDisposable
+internal class AutoSaver : IAsyncDisposable
 {
     private readonly string _filePath;
     private readonly string _tmpPath;

@@ -21,7 +21,7 @@ namespace FolderDB.Retry;
 /// rounded to the nearest whole number of intervals; after the last delay, every further attempt
 /// waits the last one.
 /// </remarks>
-public class TimeBucketQueueManager : IRetryScheduler<string>
+internal class TimeBucketQueueManager : IRetryScheduler<string>
 {
     private readonly long[] _delayIntervals;
     private readonly CancellationTokenSource _lifetimeCts;

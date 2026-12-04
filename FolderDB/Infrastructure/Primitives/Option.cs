@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace FolderDB.Infrastructure.Primitives;
 
-public readonly struct Option<T>
+internal readonly struct Option<T>
 {
     [MemberNotNullWhen(true, nameof(Value))]
     public bool HasValue { get; }
@@ -78,7 +78,7 @@ public readonly struct Option<T>
     }
 }
 
-public static class Option
+internal static class Option
 {
     public static Option<T> Some<T>(T value) => Option<T>.Some(value);
 

@@ -6,7 +6,7 @@ using FolderDB.Infrastructure.Helpers;
 
 namespace FolderDB.Runtime;
 
-public class FolderIndexedRecordCollection<TKey, TRecord, TProjection> :
+internal class FolderIndexedRecordCollection<TKey, TRecord, TProjection> :
     IFolderIndexedRecordCollection<TKey, TRecord, TProjection>
     where TRecord : class
     where TKey : notnull

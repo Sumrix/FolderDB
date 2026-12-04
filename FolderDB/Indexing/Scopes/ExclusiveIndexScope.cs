@@ -2,7 +2,7 @@ using System;
 
 namespace FolderDB.Indexing.Scopes;
 
-public class ExclusiveIndexScope<TKey, TRecord, TProjection>(
+internal class ExclusiveIndexScope<TKey, TRecord, TProjection>(
     IRecordScopedIndexEngine<TKey, TRecord, TProjection> engine,
     IDisposable writerLock) : IDisposable
     where TKey : notnull

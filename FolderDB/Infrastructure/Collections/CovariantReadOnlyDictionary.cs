@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace FolderDB.Infrastructure.Collections;
 
-public class CovariantReadOnlyDictionary<TKey, TSourceValue, TTargetValue>(
+internal class CovariantReadOnlyDictionary<TKey, TSourceValue, TTargetValue>(
     IReadOnlyDictionary<TKey, TSourceValue> source)
     : IReadOnlyDictionary<TKey, TTargetValue>
     where TSourceValue : TTargetValue

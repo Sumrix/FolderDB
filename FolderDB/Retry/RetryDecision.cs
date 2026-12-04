@@ -3,7 +3,7 @@ namespace FolderDB.Retry;
 /// <summary>
 /// Specifies how a scheduled operation should be handled after an attempt.
 /// </summary>
-public enum RetryDecision
+internal enum RetryDecision
 {
     /// <summary>
     /// Removes the operation from the retry queue.

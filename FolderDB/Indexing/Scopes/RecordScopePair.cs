@@ -3,7 +3,7 @@ using FolderDB.Infrastructure.Helpers;
 
 namespace FolderDB.Indexing.Scopes;
 
-public sealed record RecordScopePair<TKey, TRecord, TProjection>(
+internal sealed record RecordScopePair<TKey, TRecord, TProjection>(
     RecordScope<TKey, TRecord, TProjection>? First,
     RecordScope<TKey, TRecord, TProjection>? Second)
     : IDisposable

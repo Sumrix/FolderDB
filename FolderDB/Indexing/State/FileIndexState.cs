@@ -5,7 +5,7 @@ namespace FolderDB.Indexing.State;
 /// <summary>
 /// Stores the mutable in-memory state of a single file.
 /// </summary>
-public class FileIndexState<TKey, TProjection> : IReadOnlyFileIndexState<TKey, TProjection>
+internal class FileIndexState<TKey, TProjection> : IReadOnlyFileIndexState<TKey, TProjection>
 {
     public required RecordIndexState<TKey, TProjection> Record { get; set; }
 

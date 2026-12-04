@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace FolderDB.Infrastructure.Primitives;
 
-public readonly struct Result<T>
+internal readonly struct Result<T>
 {
     [MemberNotNullWhen(true, nameof(Value))]
     [MemberNotNullWhen(false, nameof(Exception))]
@@ -68,7 +68,7 @@ public readonly struct Result<T>
     }
 }
 
-public static class Result
+internal static class Result
 {
     public static Result<T> Ok<T>(T value) => new(value);
 

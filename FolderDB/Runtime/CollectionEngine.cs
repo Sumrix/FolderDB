@@ -20,7 +20,7 @@ using Microsoft.Extensions.Logging;
 
 namespace FolderDB.Runtime;
 
-public class CollectionEngine<TKey, TRecord, TProjection> :
+internal class CollectionEngine<TKey, TRecord, TProjection> :
     ICollectionEngine,
     IIndexedRecordCollection<TKey, TRecord, TProjection>
     where TRecord : class

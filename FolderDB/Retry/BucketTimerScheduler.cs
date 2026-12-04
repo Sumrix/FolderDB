@@ -12,7 +12,7 @@ namespace FolderDB.Retry;
 /// Triggers a callback sequentially for each due bucket.
 /// Ensures that no two callbacks run in parallel (Async Pump pattern).
 /// </summary>
-public class BucketTimerScheduler : IDisposable
+internal class BucketTimerScheduler : IDisposable
 {
     private readonly int _intervalMs;
     private readonly Func<long, Task> _callback;

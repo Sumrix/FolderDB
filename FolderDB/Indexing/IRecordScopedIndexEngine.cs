@@ -13,7 +13,7 @@ namespace FolderDB.Indexing;
 /// Defines low-level operations over the in-memory collection index.
 /// Mutating operations are expected to be called from index scopes while the related record locks are held.
 /// </summary>
-public interface IRecordScopedIndexEngine<TKey, in TRecord, TProjection> : IAsyncDisposable
+internal interface IRecordScopedIndexEngine<TKey, in TRecord, TProjection> : IAsyncDisposable
     where TKey : notnull
 {
     IReadOnlyDictionary<TKey, IReadOnlyRecordIndexState<TKey, TProjection>> Records { get; }

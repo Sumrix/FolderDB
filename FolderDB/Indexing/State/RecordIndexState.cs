@@ -13,7 +13,7 @@ namespace FolderDB.Indexing.State;
 /// <remarks>
 /// A record must have at least one file.
 /// </remarks>
-public class RecordIndexState<TKey, TProjection> : IReadOnlyRecordIndexState<TKey, TProjection>
+internal class RecordIndexState<TKey, TProjection> : IReadOnlyRecordIndexState<TKey, TProjection>
 {
     private readonly CovariantReadOnlyDictionary<
         string,

@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace FolderDB.Infrastructure.Collections;
 
-public class MappedDictionaryView<TKey, TSource, TValue>(
+internal class MappedDictionaryView<TKey, TSource, TValue>(
     IReadOnlyDictionary<TKey, TSource> source,
     TryMap<TSource, TValue> tryMap)
     : IReadOnlyDictionary<TKey, TValue>

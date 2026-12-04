@@ -4,7 +4,7 @@ using Nito.Disposables;
 
 namespace FolderDB.Infrastructure.Concurrency;
 
-public static class ReaderWriterLockSlimExtensions
+internal static class ReaderWriterLockSlimExtensions
 {
     public static IDisposable ReadLock(this ReaderWriterLockSlim rw)
     {

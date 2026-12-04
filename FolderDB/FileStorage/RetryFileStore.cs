@@ -12,7 +12,7 @@ namespace FolderDB.FileStorage;
 /// <summary>
 /// Provides safe low-level file operations, repeating an operation after a transient failure.
 /// </summary>
-public sealed class RetryFileStore : IFileStore
+internal sealed class RetryFileStore : IFileStore
 {
     private readonly IFileStore _inner;
     private readonly IReadOnlyList<TimeSpan> _readDelays;

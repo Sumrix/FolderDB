@@ -2,6 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace FolderDB.Infrastructure.Collections;
 
-public delegate bool TryMap<in TSource, TValue>(
+internal delegate bool TryMap<in TSource, TValue>(
     TSource source,
     [MaybeNullWhen(false)] out TValue value);

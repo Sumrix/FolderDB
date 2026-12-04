@@ -4,10 +4,7 @@ using FolderDB.Indexing.State;
 
 namespace FolderDB.Indexing.Persistence;
 
-/// <summary>
-/// Defines persistence for saving and loading collection index state.
-/// </summary>
-public interface ICollectionIndexPersistence<TKey, TProjection>
+internal interface ICollectionIndexPersistence<TKey, TProjection>
     where TKey : notnull
 {
     Task<CollectionIndexState<TKey, TProjection>?> LoadIfExistsAsync(

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace FolderDB.Indexing.Persistence;
 
-public class JsonCollectionIndexPersistence<TKey, TProjection> : ICollectionIndexPersistence<TKey, TProjection>
+internal class JsonCollectionIndexPersistence<TKey, TProjection> : ICollectionIndexPersistence<TKey, TProjection>
     where TKey : notnull
 {
     private readonly JsonTypeInfo<TKey> _keyTypeInfo;

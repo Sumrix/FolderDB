@@ -1,6 +1,7 @@
 using System.IO;
 using System.Threading.Tasks;
 using FolderDB.Codecs;
+using FolderDB.Runtime;
 using FolderDB.Tests.TestSupport;
 
 namespace FolderDB.Tests;

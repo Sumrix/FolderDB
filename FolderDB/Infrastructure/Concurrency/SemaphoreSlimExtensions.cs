@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 
 namespace FolderDB.Infrastructure.Concurrency;
 
-public static class SemaphoreSlimExtensions
+internal static class SemaphoreSlimExtensions
 {
     public static async Task<IDisposable> EnterAsync(
         this SemaphoreSlim semaphore,

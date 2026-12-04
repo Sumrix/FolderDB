@@ -9,7 +9,7 @@ using FolderDB.Runtime;
 
 namespace FolderDB.Indexing.Scopes;
 
-public class SharedIndexScope<TKey, TRecord, TProjection>(
+internal class SharedIndexScope<TKey, TRecord, TProjection>(
     IRecordScopedIndexEngine<TKey, TRecord, TProjection> engine,
     CollectionContext<TKey, TRecord, TProjection> context,
     IDisposable readerLock) : IDisposable

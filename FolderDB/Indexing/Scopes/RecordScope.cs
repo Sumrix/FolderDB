@@ -5,7 +5,7 @@ using FolderDB.Indexing.State;
 
 namespace FolderDB.Indexing.Scopes;
 
-public class RecordScope<TKey, TRecord, TProjection>(
+internal class RecordScope<TKey, TRecord, TProjection>(
     IRecordScopedIndexEngine<TKey, TRecord, TProjection> engine,
     IDisposable keyLock,
     TKey key) : IDisposable

@@ -10,7 +10,7 @@ namespace FolderDB.Retry;
 /// <typeparam name="T">
 /// The operation key or payload passed to the processor.
 /// </typeparam>
-public interface IRetryScheduler<T> : IDisposable
+internal interface IRetryScheduler<T> : IDisposable
 {
     /// <summary>
     /// Adds a retryable operation to the scheduler.

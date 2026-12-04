@@ -8,7 +8,7 @@ namespace FolderDB.Indexing.State;
 /// <summary>
 /// Stores the mutable in-memory state of the collection index.
 /// </summary>
-public class CollectionIndexState<TKey, TProjection>
+internal class CollectionIndexState<TKey, TProjection>
     where TKey : notnull
 {
     public ConcurrentDictionary<TKey, RecordIndexState<TKey, TProjection>> Records { get; }

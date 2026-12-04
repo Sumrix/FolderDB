@@ -15,7 +15,7 @@ using Nito.AsyncEx;
 
 namespace FolderDB.Indexing;
 
-public class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScopedIndexEngine<TKey, TRecord, TProjection>
+internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScopedIndexEngine<TKey, TRecord, TProjection>
     where TRecord : class
     where TKey : notnull
 {

@@ -11,7 +11,7 @@ namespace FolderDB.Infrastructure.Concurrency;
 /// by hash. This is cheaper than allocating a dedicated lock per key, but it means
 /// different keys may occasionally collide to the same stripe (reduced concurrency).
 /// </remarks>
-public abstract class StripedBase<TKey, TStripe>
+internal abstract class StripedBase<TKey, TStripe>
     where TKey : notnull
     where TStripe : class
 {

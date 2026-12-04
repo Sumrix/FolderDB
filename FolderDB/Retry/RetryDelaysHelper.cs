@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace FolderDB.Retry;
 
-public static class RetryDelaysHelper
+internal static class RetryDelaysHelper
 {
     // The limit is arbitrary, but we follow Polly's convention of using 1 day.
     public static readonly TimeSpan MaxDelay = TimeSpan.FromDays(1);

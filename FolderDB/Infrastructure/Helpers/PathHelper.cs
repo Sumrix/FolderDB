@@ -3,7 +3,7 @@ using System.IO;
 
 namespace FolderDB.Infrastructure.Helpers;
 
-public static class PathHelper
+internal static class PathHelper
 {
     public static readonly StringComparer OSDependedPathComparer =
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;

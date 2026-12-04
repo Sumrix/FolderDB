@@ -3,7 +3,7 @@ using System.Threading.Tasks;
 
 namespace FolderDB.Infrastructure.Helpers;
 
-public static class DisposeHelper
+internal static class DisposeHelper
 {
     public static void SafeDispose(IDisposable? disposable)
     {

@@ -9,7 +9,7 @@ namespace FolderDB.Infrastructure.Concurrency;
 /// <summary>
 /// Striped async reader/writer lock keyed by a value.
 /// </summary>
-public sealed class StripedAsyncReaderWriterLock<TKey>(int stripeCountPow2, IEqualityComparer<TKey>? comparer = null)
+internal sealed class StripedAsyncReaderWriterLock<TKey>(int stripeCountPow2, IEqualityComparer<TKey>? comparer = null)
     : StripedBase<TKey, AsyncReaderWriterLock>(stripeCountPow2, static () => new AsyncReaderWriterLock(), comparer)
     where TKey : notnull
 {
