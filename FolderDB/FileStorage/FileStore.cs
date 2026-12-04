@@ -8,13 +8,23 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FolderDB.FileStorage;
 
+/// <summary>
+/// Provides the default implementation of <see cref="IFileStore"/>.
+/// </summary>
+/// <param name="logger">The logger for file operations. Nothing is logged when this is <see langword="null"/>.</param>
 public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
 {
+    /// <summary>
+    /// Represents the extension of temporary files.
+    /// </summary>
+    /// <remarks>
+    /// A codec cannot use this extension, so temporary files are never read as records.
+    /// </remarks>
     public const string TempFileExtension = ".tmp";
 
     private readonly ILogger<FileStore> _logger = logger ?? NullLogger<FileStore>.Instance;
 
-    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    /// <inheritdoc/>
     public async Task<FileReadResult<T>> ReadAsync<T>(string path, Func<Stream, Task<T>> parseAction, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -82,7 +92,7 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
         }
     }
 
-    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    /// <inheritdoc/>
     public async Task<FileWriteResult> WriteAsync(string path, Func<Stream, Task> writeAction, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -169,7 +179,7 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
         }
     }
 
-    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    /// <inheritdoc/>
     public Task<FileDeleteResult> DeleteAsync(string path, CancellationToken cancellationToken)
     {
         using var _ = _logger.BeginMethodScope();
@@ -194,6 +204,7 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
         }
     }
 
+    /// <inheritdoc/>
     public FileFingerprint GetFileFingerprint(string path)
     {
         try

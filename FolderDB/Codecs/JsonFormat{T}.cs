@@ -13,6 +13,7 @@ public class JsonFormat<T> : IRecordFormat<T>
     /// <summary>
     /// Gets the JSON contract metadata of the record type.
     /// </summary>
+    /// <returns>The JSON contract metadata of the record type.</returns>
     public JsonTypeInfo<T> TypeInfo { get; }
 
     /// <inheritdoc/>

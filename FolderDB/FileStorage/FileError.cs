@@ -19,5 +19,9 @@ public sealed record FileError(
     FileErrorPersistence Persistence,
     Exception Exception)
 {
+    /// <summary>
+    /// Converts the error to a <see cref="FileErrorInfo"/>.
+    /// </summary>
+    /// <returns>The information about the error.</returns>
     public FileErrorInfo ToErrorInfo() => FileErrorInfo.Create(Reason, Persistence, Exception);
 }

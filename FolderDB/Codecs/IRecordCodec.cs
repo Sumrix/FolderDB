@@ -18,6 +18,7 @@ public interface IRecordCodec
     /// The extension has the form returned by <see cref="Path.GetExtension(string)"/>, for example <c>.json</c>.
     /// <c>.tmp</c> is reserved for temporary files.
     /// </remarks>
+    /// <returns>The file extension, including the period.</returns>
     string FileExtension { get; }
 
     /// <summary>

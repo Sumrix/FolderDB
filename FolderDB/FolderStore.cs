@@ -137,6 +137,8 @@ public class FolderStore : IFolderStore
     /// <remarks>
     /// Opening takes longer the first time the store is opened in a directory, or after its index cache was discarded.
     /// </remarks>
+    /// <typeparam name="TKey">The type of the record key.</typeparam>
+    /// <typeparam name="TRecord">The record type stored in the collection.</typeparam>
     /// <param name="path">
     /// The path to the store, specified as a relative or absolute path.
     /// A relative path is interpreted as relative to the current working directory.
@@ -293,6 +295,9 @@ public class FolderStore : IFolderStore
     /// <remarks>
     /// Opening takes longer the first time the store is opened in a directory, or after its index cache was discarded.
     /// </remarks>
+    /// <typeparam name="TKey">The type of the record key.</typeparam>
+    /// <typeparam name="TRecord">The record type stored in the collection.</typeparam>
+    /// <typeparam name="TProjection">The type of the indexed projection of a record.</typeparam>
     /// <param name="path">
     /// The path to the store, specified as a relative or absolute path.
     /// A relative path is interpreted as relative to the current working directory.

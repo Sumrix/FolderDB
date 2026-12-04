@@ -11,5 +11,6 @@ public interface IRecordFormat<T>
     /// <summary>
     /// Gets the type of the codec that converts records in this format.
     /// </summary>
+    /// <returns>The type of the codec.</returns>
     Type CodecType { get; }
 }

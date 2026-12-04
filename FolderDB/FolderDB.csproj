@@ -3,10 +3,9 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
-    <!-- Not for shipping docs, but for the checks it turns on: unresolved cref, param name typos.
-         1591 stays off until all public members are documented. -->
+    <!-- Not for shipping docs, but for the checks it turns on: unresolved cref, param name typos,
+         undocumented public members. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);1591</NoWarn>
     <IsAotCompatible>true</IsAotCompatible>
     <!-- VerifyReferenceTrimCompatibility and VerifyReferenceAotCompatibility stay off. They check
          whether a reference carries the IsTrimmable attribute, never whether its code is clean.
