@@ -162,7 +162,7 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
         return await CollectionEngine<TKey, TRecord, NoProjection>.StartAsync(
             collectionPath,
             indexFilePath,
-            CreateContext(static _ => default(NoProjection), IndexDtoJsonContext.Default.NoProjection),
+            CreateContext(static _ => default(NoProjection), IndexDtoJsonContext.Default.NoProjection, null),
             storeContext,
             cancellationToken);
     }
@@ -191,7 +191,8 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
 
     private protected CollectionContext<TKey, TRecord, TProjection> CreateContext<TProjection>(
         Func<TRecord, TProjection> projection,
-        JsonTypeInfo<TProjection> projectionTypeInfo)
+        JsonTypeInfo<TProjection> projectionTypeInfo,
+        int? projectionVersion)
     {
         var key = Key;
 
@@ -206,6 +207,7 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
             Schema = Schema,
             KeyTypeInfo = KeyTypeInfo,
             ProjectionTypeInfo = projectionTypeInfo,
+            ProjectionVersion = projectionVersion
         };
     }
 

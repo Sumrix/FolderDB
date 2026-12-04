@@ -48,6 +48,16 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : CollectionDefini
     public JsonTypeInfo<TProjection> ProjectionTypeInfo { get; }
 
     /// <summary>
+    /// Gets or sets the version of <see cref="Projection"/>. You usually do not need to set it: change it only
+    /// when you change the projection without changing the schema version.
+    /// </summary>
+    /// <remarks>
+    /// When this value differs from the one saved in the index, all projections are recalculated from the record files.
+    /// </remarks>
+    /// <returns>The version of the projection. The default is 0.</returns>
+    public int ProjectionVersion { get; set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="CollectionDefinition{TKey, TRecord, TProjection}"/> class
     /// for records that do not use schema versions, with the default format.
     /// </summary>
@@ -117,6 +127,6 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : CollectionDefini
 
     internal CollectionContext<TKey, TRecord, TProjection> CreateContext()
     {
-        return CreateContext(Projection, ProjectionTypeInfo);
+        return CreateContext(Projection, ProjectionTypeInfo, ProjectionVersion);
     }
 }

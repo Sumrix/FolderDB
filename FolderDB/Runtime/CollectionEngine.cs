@@ -174,6 +174,7 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
             collectionContext.KeyTypeInfo,
             collectionContext.ProjectionTypeInfo,
             collectionContext.KeyEqualityComparer,
+            collectionContext.ProjectionVersion,
             loggerFactory.CreateLogger<JsonCollectionIndexPersistence<TKey, TProjection>>());
 
         var engine = await RecordScopedIndexEngine<TKey, TRecord, TProjection>.StartAsync(

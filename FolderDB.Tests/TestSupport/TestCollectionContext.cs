@@ -37,6 +37,7 @@ internal static class TestCollectionContext
             Schema = schema,
             KeyTypeInfo = keyTypeInfo,
             ProjectionTypeInfo = projectionTypeInfo,
+            ProjectionVersion = 0,
         };
     }
 
@@ -72,6 +73,7 @@ internal static class TestCollectionContext
             keyTypeInfo,
             projectionTypeInfo,
             keyEqualityComparer,
+            projectionVersion: 0,
             NullLoggerFactory.Instance.CreateLogger<JsonCollectionIndexPersistence<TKey, TProjection>>());
     }
 }

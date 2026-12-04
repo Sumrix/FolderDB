@@ -250,7 +250,7 @@ public class RecordScopedIndexEngineTests : IDisposable
                         new FileFingerprint(DateTime.UnixEpoch, 1, true),
                         SchemaVersion: 1)
                 })
-        ]);
+        ], ProjectionVersion: 0);
 
         await File.WriteAllTextAsync(_path, JsonSerializer.Serialize(dto), TestContext.Current.CancellationToken);
         await using var engine = await RecordScopedIndexEngine<string, TestRecord, string>.StartAsync(

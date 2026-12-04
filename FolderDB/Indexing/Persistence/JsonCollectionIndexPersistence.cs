@@ -18,12 +18,14 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection> : ICollectionIn
     private readonly JsonTypeInfo<TKey> _keyTypeInfo;
     private readonly JsonTypeInfo<TProjection> _projectionTypeInfo;
     private readonly IEqualityComparer<TKey> _keyEqualityComparer;
+    private readonly int? _projectionVersion;
     private readonly ILogger<JsonCollectionIndexPersistence<TKey, TProjection>> _logger;
 
     public JsonCollectionIndexPersistence(
         JsonTypeInfo<TKey> keyTypeInfo,
         JsonTypeInfo<TProjection> projectionTypeInfo,
         IEqualityComparer<TKey> keyEqualityComparer,
+        int? projectionVersion,
         ILogger<JsonCollectionIndexPersistence<TKey, TProjection>> logger)
     {
         ArgumentNullException.ThrowIfNull(keyTypeInfo);
@@ -34,6 +36,7 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection> : ICollectionIn
         _keyTypeInfo = keyTypeInfo;
         _projectionTypeInfo = projectionTypeInfo;
         _keyEqualityComparer = keyEqualityComparer;
+        _projectionVersion = projectionVersion;
         _logger = logger;
     }
 
@@ -50,6 +53,14 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection> : ICollectionIn
         try
         {
             var rawDto = await LoadDtoAsync(path, cancellationToken);
+            if (rawDto?.ProjectionVersion != _projectionVersion)
+            {
+                _logger.LogDebug(
+                    "Index file is outdated, starting without cached state: file=\"{Path}\" savedVersion={SavedVersion} currentVersion={CurrentVersion}",
+                    path, rawDto?.ProjectionVersion, _projectionVersion);
+                return null;
+            }
+
             var state = BuildStateFromDto(rawDto);
             _logger.LogDebug("Starting with loaded state: file=\"{Path}\" records={Records}", path, state.Records.Count);
             return state;
@@ -90,7 +101,9 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection> : ICollectionIn
 
         await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         var dto = await JsonSerializer.DeserializeAsync(fs, IndexDtoJsonContext.Default.IndexDto, cancellationToken);
-        _logger.LogTrace("Loaded: file=\"{Path}\" records={Records}", path, dto?.Records.Length ?? 0);
+        _logger.LogTrace(
+            "Loaded: file=\"{Path}\" records={Records} projectionVersion={ProjectionVersion}",
+            path, dto?.Records.Length ?? 0, dto?.ProjectionVersion);
 
         return dto;
     }
@@ -115,7 +128,7 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection> : ICollectionIn
             select new RecordDto(keyBytes, files)
         ).ToArray();
 
-        return new IndexDto(dtoRecords);
+        return new IndexDto(dtoRecords, _projectionVersion);
     }
 
     private CollectionIndexState<TKey, TProjection> BuildStateFromDto(IndexDto? dto)

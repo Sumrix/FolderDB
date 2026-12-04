@@ -16,4 +16,5 @@ internal sealed class CollectionContext<TKey, TRecord, TProjection>
     public required RecordSchema<TRecord> Schema { get; init; }
     public required JsonTypeInfo<TKey> KeyTypeInfo { get; init; }
     public required JsonTypeInfo<TProjection> ProjectionTypeInfo { get; init; }
+    public required int? ProjectionVersion { get; init; }
 }
