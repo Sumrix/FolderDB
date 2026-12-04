@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using FolderDB.FileStorage;
 using FolderDB.Indexing.Scopes;
 using FolderDB.Indexing.State;
-using FolderDB.Infrastructure.Exceptions;
 using FolderDB.Infrastructure.Helpers;
 using Microsoft.Extensions.Logging;
 

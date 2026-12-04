@@ -11,7 +11,6 @@ using FolderDB.Indexing.Persistence;
 using FolderDB.Indexing.Reconciliation;
 using FolderDB.Indexing.State;
 using FolderDB.Infrastructure.Collections;
-using FolderDB.Infrastructure.Exceptions;
 using FolderDB.Infrastructure.Helpers;
 using FolderDB.Infrastructure.Logging;
 using FolderDB.Infrastructure.Watching;

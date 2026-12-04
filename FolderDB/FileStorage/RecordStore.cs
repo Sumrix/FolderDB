@@ -2,7 +2,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using FolderDB.Codecs;
-using FolderDB.Infrastructure.Exceptions;
 
 namespace FolderDB.FileStorage;
 

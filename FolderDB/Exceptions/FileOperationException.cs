@@ -1,7 +1,7 @@
 using System;
 using FolderDB.FileStorage;
 
-namespace FolderDB.Infrastructure.Exceptions;
+namespace FolderDB;
 
 /// <summary>
 /// The exception that is thrown when a file operation fails.

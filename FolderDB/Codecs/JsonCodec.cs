@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
-using FolderDB.Infrastructure.Exceptions;
 
 namespace FolderDB.Codecs;
 

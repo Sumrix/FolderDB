@@ -1,10 +1,8 @@
 using System;
 using System.IO;
-using FolderDB.Codecs;
 using FolderDB.FileStorage;
 using FolderDB.Indexing.Scopes;
 using FolderDB.Indexing.State;
-using FolderDB.Infrastructure.Exceptions;
 
 namespace FolderDB.Indexing.Reconciliation;
 

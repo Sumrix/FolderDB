@@ -9,7 +9,6 @@ using FolderDB.FileStorage;
 using FolderDB.Indexing;
 using FolderDB.Indexing.Reconciliation;
 using FolderDB.Indexing.State;
-using FolderDB.Infrastructure.Exceptions;
 using FolderDB.Runtime;
 using FolderDB.Tests.TestSupport;
 using Microsoft.Extensions.Logging.Abstractions;

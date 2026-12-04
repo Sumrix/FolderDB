@@ -1,5 +1,4 @@
 using System.Text.Json;
-using FolderDB.Infrastructure.Exceptions;
 
 namespace FolderDB.Codecs;
 
