@@ -109,6 +109,10 @@ public class FolderStore : IFolderStore
     /// -or-
     ///
     /// The network name is not known.
+    ///
+    /// -or-
+    ///
+    /// A collection directory could not be read.
     /// </exception>
     /// <exception cref="UnauthorizedAccessException">The caller does not have the required permission.</exception>
     /// <exception cref="DirectoryNotFoundException">
@@ -186,6 +190,10 @@ public class FolderStore : IFolderStore
     /// -or-
     ///
     /// The network name is not known.
+    ///
+    /// -or-
+    ///
+    /// A collection directory could not be read.
     /// </exception>
     /// <exception cref="UnauthorizedAccessException">The caller does not have the required permission.</exception>
     /// <exception cref="DirectoryNotFoundException">
@@ -261,6 +269,10 @@ public class FolderStore : IFolderStore
     /// -or-
     ///
     /// The network name is not known.
+    ///
+    /// -or-
+    ///
+    /// A collection directory could not be read.
     /// </exception>
     /// <exception cref="UnauthorizedAccessException">The caller does not have the required permission.</exception>
     /// <exception cref="DirectoryNotFoundException">
@@ -347,6 +359,10 @@ public class FolderStore : IFolderStore
     /// -or-
     ///
     /// The network name is not known.
+    ///
+    /// -or-
+    ///
+    /// A collection directory could not be read.
     /// </exception>
     /// <exception cref="UnauthorizedAccessException">The caller does not have the required permission.</exception>
     /// <exception cref="DirectoryNotFoundException">

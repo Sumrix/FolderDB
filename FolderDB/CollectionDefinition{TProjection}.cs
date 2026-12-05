@@ -100,7 +100,8 @@ public class CollectionDefinition<TKey, TRecord, TProjection> : CollectionDefini
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
     /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
-    /// <see cref="PathWatcher.EnableRaisingEvents"/>.
+    /// <see cref="PathWatcher.EnableRaisingEvents"/>,
+    /// <see cref="Directory.GetFiles(string, string, SearchOption)"/>.
     /// </remarks>
     async Task<ICollectionEngine> ICollectionDefinition.StartEngineAsync(
         string collectionPath,

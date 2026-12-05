@@ -14,6 +14,7 @@ internal class CollectionIndex<TKey, TRecord, TProjection>(
     where TKey : notnull
 {
     public IReadOnlyDictionary<TKey, IReadOnlyRecordIndexState<TKey, TProjection>> Records => engine.Records;
+    public bool IsLoaded => engine.IsLoaded;
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     public async Task<SharedIndexScope<TKey, TRecord, TProjection>> EnterSharedScopeAsync(CancellationToken cancellationToken = default)
@@ -27,6 +28,11 @@ internal class CollectionIndex<TKey, TRecord, TProjection>(
     {
         var writerLock = await engine.Barrier.WriterLockAsync(cancellationToken);
         return new(engine, writerLock);
+    }
+
+    public void StartAutoSave()
+    {
+        engine.StartAutoSave();
     }
 
     public Task FlushAsync(CancellationToken cancellationToken = default)

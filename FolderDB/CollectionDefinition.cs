@@ -151,7 +151,8 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
     /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
-    /// <see cref="PathWatcher.EnableRaisingEvents"/>.
+    /// <see cref="PathWatcher.EnableRaisingEvents"/>,
+    /// <see cref="Directory.GetFiles(string, string, SearchOption)"/>.
     /// </remarks>
     async Task<ICollectionEngine> ICollectionDefinition.StartEngineAsync(
         string collectionPath,
@@ -179,7 +180,8 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
     /// <see cref="Path.GetFullPath(string)"/>,
     /// <see cref="Directory.CreateDirectory(string)"/>,
     /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
-    /// <see cref="PathWatcher.EnableRaisingEvents"/>.
+    /// <see cref="PathWatcher.EnableRaisingEvents"/>,
+    /// <see cref="Directory.GetFiles(string, string, SearchOption)"/>.
     /// </remarks>
     internal virtual async Task<IFolderRecordCollection<TKey, TRecord>> OpenCollectionAsync(
         string path,

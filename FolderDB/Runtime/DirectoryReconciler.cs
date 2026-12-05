@@ -25,6 +25,11 @@ internal sealed class DirectoryReconciler<TKey, TRecord, TProjection>(
     where TRecord : class
     where TKey : notnull
 {
+    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    /// <remarks>
+    /// Also exceptions from:
+    /// <see cref="Directory.GetFiles(string, string, SearchOption)"/>.
+    /// </remarks>
     public async Task<RetryDecision> ReconcileAsync(CancellationToken cancellationToken = default)
     {
         using var _ = logger.BeginMethodScope();
@@ -47,11 +52,6 @@ internal sealed class DirectoryReconciler<TKey, TRecord, TProjection>(
             }
 
             return RetryDecision.Complete;
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Rescan directory read failed, will retry: path=\"{Path}\"", collectionPath);
-            return RetryDecision.RetryWithBackoff;
         }
 
         HashSet<string> processingFileNames;

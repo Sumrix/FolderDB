@@ -433,11 +433,10 @@ public class StoreOperationProcessorTests
                 context.ProjectionTypeInfo,
                 context.KeyEqualityComparer);
 
-            var indexEngine = await RecordScopedIndexEngine<string, TestRecord, string>.StartAsync(
+            var indexEngine = await RecordScopedIndexEngine<string, TestRecord, string>.LoadAsync(
                 indexPath,
                 context,
-                persistence,
-                autoSaveEnabled: false);
+                persistence);
             var index = new CollectionIndex<string, TestRecord, string>(indexEngine, context);
 
             var fileStore = new DelegatingFileStore(new FileStore());

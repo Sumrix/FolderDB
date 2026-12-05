@@ -28,19 +28,21 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScop
     public IReadOnlyDictionary<string, IReadOnlyFileIndexState<TKey, TProjection>> Files { get; }
     public AsyncReaderWriterLock Barrier { get; } = new();
     public StripedAsyncLock<TKey> KeyLocks { get; }
+    public bool IsLoaded { get; }
 
     private RecordScopedIndexEngine(
         string indexPath,
-        CollectionIndexState<TKey, TProjection> state,
+        CollectionIndexState<TKey, TProjection>? state,
         ICollectionIndexPersistence<TKey, TProjection> persistence,
         CollectionContext<TKey, TRecord, TProjection> context,
         TimeSpan savingInterval,
         ILogger<RecordScopedIndexEngine<TKey, TRecord, TProjection>> logger,
         ILoggerFactory loggerFactory)
     {
-        _indexState = state;
+        _indexState = state ?? new CollectionIndexState<TKey, TProjection>(context.KeyEqualityComparer);
         _context = context;
         _logger = logger;
+        IsLoaded = state is not null;
 
         KeyLocks = new StripedAsyncLock<TKey>(128, context.KeyEqualityComparer);
         Records = new CovariantReadOnlyDictionary<TKey, RecordIndexState<TKey, TProjection>, IReadOnlyRecordIndexState<TKey, TProjection>>(_indexState.Records);
@@ -59,13 +61,12 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScop
             loggerFactory.CreateLogger<AutoSaver>());
     }
 
-    public static async Task<RecordScopedIndexEngine<TKey, TRecord, TProjection>> StartAsync(
+    public static async Task<RecordScopedIndexEngine<TKey, TRecord, TProjection>> LoadAsync(
         string indexFilePath,
         CollectionContext<TKey, TRecord, TProjection> context,
         ICollectionIndexPersistence<TKey, TProjection> persistence,
         TimeSpan? savingInterval = null,
         ILoggerFactory? loggerFactory = null,
-        bool autoSaveEnabled = true,
         CancellationToken cancellationToken = default)
     {
         loggerFactory ??= NullLoggerFactory.Instance;
@@ -75,22 +76,29 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScop
 
         savingInterval ??= TimeSpan.FromSeconds(10);
 
-        var state = await persistence.LoadIfExistsAsync(indexFilePath, cancellationToken)
-            ?? new CollectionIndexState<TKey, TProjection>(context.KeyEqualityComparer);
+        var loadedState = await persistence.LoadIfExistsAsync(indexFilePath, cancellationToken);
 
         var engine = new RecordScopedIndexEngine<TKey, TRecord, TProjection>(
             indexFilePath,
-            state,
+            loadedState,
             persistence,
             context,
             savingInterval.Value,
             engineLogger,
             loggerFactory);
-        if (autoSaveEnabled)
+
+        if (!engine.IsLoaded)
         {
-            engine._autoSaver.Start();
+            // An index without records must be saved too, otherwise the next start has no index again.
+            engine._autoSaver.MarkDirty();
         }
+
         return engine;
+    }
+
+    public void StartAutoSave()
+    {
+        _autoSaver.Start();
     }
 
     public Task FlushAsync(CancellationToken cancellationToken = default)

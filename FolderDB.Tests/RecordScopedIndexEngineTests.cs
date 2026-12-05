@@ -180,11 +180,10 @@ public class RecordScopedIndexEngineTests : IDisposable
     [Fact]
     public async Task Upsert_WhenFingerprintUnchanged_DoesNotRebuildProjection()
     {
-        await using var engine = await RecordScopedIndexEngine<string, TestRecord, string>.StartAsync(
+        await using var engine = await RecordScopedIndexEngine<string, TestRecord, string>.LoadAsync(
             _path,
             _stringCollection,
             _stringPersistence,
-            autoSaveEnabled: false,
             cancellationToken: TestContext.Current.CancellationToken);
 
         var fingerprint = new FileFingerprint(DateTime.UnixEpoch, 10, true);
@@ -212,11 +211,10 @@ public class RecordScopedIndexEngineTests : IDisposable
     [Fact]
     public async Task UpsertError_WhenCommittedFileBecomesErrorInfo_KeepsLastProjection()
     {
-        await using var engine = await RecordScopedIndexEngine<string, TestRecord, string>.StartAsync(
+        await using var engine = await RecordScopedIndexEngine<string, TestRecord, string>.LoadAsync(
             _path,
             _stringCollection,
             _stringPersistence,
-            autoSaveEnabled: false,
             cancellationToken: TestContext.Current.CancellationToken);
 
         var fingerprint = new FileFingerprint(DateTime.UnixEpoch, 10, true);
@@ -253,11 +251,10 @@ public class RecordScopedIndexEngineTests : IDisposable
         ], ProjectionVersion: 0);
 
         await File.WriteAllTextAsync(_path, JsonSerializer.Serialize(dto), TestContext.Current.CancellationToken);
-        await using var engine = await RecordScopedIndexEngine<string, TestRecord, string>.StartAsync(
+        await using var engine = await RecordScopedIndexEngine<string, TestRecord, string>.LoadAsync(
             _path,
             _stringCollection,
             _stringPersistence,
-            autoSaveEnabled: false,
             cancellationToken: TestContext.Current.CancellationToken);
 
         engine.Records["id-1"].GetCurrentFileState().Projection.Should().Be("Harry Potter");
@@ -293,11 +290,10 @@ public class RecordScopedIndexEngineTests : IDisposable
         record.Files["user.json"] = file;
 
         await File.WriteAllBytesAsync(_path, _stringPersistence.SerializeToBytes(state), TestContext.Current.CancellationToken);
-        await using var engine = await RecordScopedIndexEngine<string, TestRecord, string>.StartAsync(
+        await using var engine = await RecordScopedIndexEngine<string, TestRecord, string>.LoadAsync(
             _path,
             _stringCollection,
             _stringPersistence,
-            autoSaveEnabled: false,
             cancellationToken: TestContext.Current.CancellationToken);
 
         engine.Files["user.json"].Status.Should().Be(FileIndexStatus.Committed);
@@ -307,12 +303,24 @@ public class RecordScopedIndexEngineTests : IDisposable
         engine.Records["id-1"].GetCurrentFileState().ErrorInfo.Should().Be(errorInfo);
     }
 
+    [Fact]
+    public async Task FlushAsync_WhenIndexIsEmptyAndNotLoaded_SavesIndex()
+    {
+        await using (var engine = await CreateNoProjectionEngineAsync())
+        {
+            engine.IsLoaded.Should().BeFalse();
+            await engine.FlushAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var reloadedEngine = await CreateNoProjectionEngineAsync();
+        reloadedEngine.IsLoaded.Should().BeTrue();
+    }
+
     private Task<RecordScopedIndexEngine<string, TestRecord, NoProjection>> CreateNoProjectionEngineAsync() =>
-        RecordScopedIndexEngine<string, TestRecord, NoProjection>.StartAsync(
+        RecordScopedIndexEngine<string, TestRecord, NoProjection>.LoadAsync(
             _path,
             _noProjectionCollection,
-            _noProjectionPersistence,
-            autoSaveEnabled: false);
+            _noProjectionPersistence);
 
     private static void ShouldMatchSnapshot(RecordScopedIndexEngine<string, TestRecord, NoProjection> engine, IndexSnapshot expected) =>
         Snapshot(engine).Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());

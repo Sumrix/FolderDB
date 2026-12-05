@@ -9,8 +9,6 @@ namespace FolderDB.Tests;
 
 public sealed class IndexedCollectionTests
 {
-    private const int _testTimeoutMs = 10_000;
-
     [Fact]
     public async Task Files_WhenRecordWritten_ExposesDetailedIndexState()
     {
@@ -33,7 +31,7 @@ public sealed class IndexedCollectionTests
         }
     }
 
-    [Fact(Timeout = _testTimeoutMs)]
+    [Fact]
     public async Task Files_WhenProjectionVersionChanged_RecalculatesProjections()
     {
         var before = CreateIndexedCollectionDefinition(record => record, projectionVersion: 0);
@@ -42,7 +40,7 @@ public sealed class IndexedCollectionTests
         await AssertProjectionAfterReopenAsync(before, after, new PlainTestRecord("id-1", "changed"));
     }
 
-    [Fact(Timeout = _testTimeoutMs)]
+    [Fact]
     public async Task Files_WhenCollectionWasNotIndexed_CalculatesProjections()
     {
         var before = CreateCollectionDefinition();
@@ -69,13 +67,9 @@ public sealed class IndexedCollectionTests
 
             await using (var store = await FolderStore.OpenAsync(rootPath, [after], cancellationToken: cancellationToken))
             {
-                var files = store.Collection<string, PlainTestRecord, PlainTestRecord>().Files;
-
-                // The directory is rescanned in the background after opening.
-                while (!files.TryGetValue("id-1", out var file) || file.Projection != expectedProjection)
-                {
-                    await Task.Delay(10, cancellationToken);
-                }
+                // Opening without a usable index waits for the rescan, so the projection is already there.
+                var file = Assert.Single(store.Collection<string, PlainTestRecord, PlainTestRecord>().Files).Value;
+                Assert.Equal(expectedProjection, file.Projection);
             }
         }
         finally

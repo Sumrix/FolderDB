@@ -73,14 +73,13 @@ internal sealed class ReconcilerHarness : IAsyncDisposable
             TestsJsonContext.Default.String,
             TestsJsonContext.Default.String);
 
-        var indexEngine = await RecordScopedIndexEngine<string, TestRecord, string>.StartAsync(
+        var indexEngine = await RecordScopedIndexEngine<string, TestRecord, string>.LoadAsync(
             indexPath,
             collection,
             TestCollectionContext.CreateJsonIndexPersistence(
                 TestsJsonContext.Default.String,
                 TestsJsonContext.Default.String,
-                StringComparer.Ordinal),
-            autoSaveEnabled: false);
+                StringComparer.Ordinal));
         var index = new CollectionIndex<string, TestRecord, string>(indexEngine, collection);
 
         var effectiveFileStore = fileStore ?? new FileStore();

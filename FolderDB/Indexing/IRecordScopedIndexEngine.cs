@@ -23,6 +23,8 @@ internal interface IRecordScopedIndexEngine<TKey, in TRecord, TProjection> : IAs
 
     StripedAsyncLock<TKey> KeyLocks { get; }
 
+    bool IsLoaded { get; }
+
     IndexOperationResult Upsert(
         TKey key,
         string fileName,
@@ -45,6 +47,8 @@ internal interface IRecordScopedIndexEngine<TKey, in TRecord, TProjection> : IAs
     IndexOperationResult DeleteFile(TKey key, string fileName);
 
     void Clear();
+
+    void StartAutoSave();
 
     Task FlushAsync(CancellationToken cancellationToken = default);
 }

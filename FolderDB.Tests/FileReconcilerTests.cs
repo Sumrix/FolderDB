@@ -458,11 +458,10 @@ public class FileReconcilerTests
                 TestsJsonContext.Default.String,
                 TestsJsonContext.Default.String,
                 StringComparer.OrdinalIgnoreCase);
-            var engine = await RecordScopedIndexEngine<string, TestRecord, string>.StartAsync(
+            var engine = await RecordScopedIndexEngine<string, TestRecord, string>.LoadAsync(
                 indexPath,
                 context,
-                persistence,
-                autoSaveEnabled: false);
+                persistence);
             var index = new CollectionIndex<string, TestRecord, string>(engine, context);
             var effectiveFileStore = fileStore ?? new FileStore();
             var store = TestCollectionContext.CreateRecordStore<string, TestRecord>(policy, effectiveFileStore, codecs);

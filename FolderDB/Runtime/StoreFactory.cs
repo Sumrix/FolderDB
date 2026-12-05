@@ -66,7 +66,8 @@ internal sealed class StoreFactory
     /// <see cref="Path.GetFullPath(string)"/>,
     /// <see cref="Directory.CreateDirectory(string)"/>,
     /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
-    /// <see cref="PathWatcher.EnableRaisingEvents"/>.
+    /// <see cref="PathWatcher.EnableRaisingEvents"/>,
+    /// <see cref="Directory.GetFiles(string, string, SearchOption)"/>.
     /// </remarks>
     public static async Task<FolderStore> OpenStoreAsync(
         string path,
@@ -185,7 +186,8 @@ internal sealed class StoreFactory
     /// <see cref="Path.GetFullPath(string)"/>,
     /// <see cref="Directory.CreateDirectory(string)"/>,
     /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
-    /// <see cref="PathWatcher.EnableRaisingEvents"/>.
+    /// <see cref="PathWatcher.EnableRaisingEvents"/>,
+    /// <see cref="Directory.GetFiles(string, string, SearchOption)"/>.
     /// </remarks>
     public static async Task<FolderIndexedRecordCollection<TKey, TRecord, TProjection>> OpenCollectionAsync<TKey, TRecord, TProjection>(
         string path,
@@ -280,7 +282,8 @@ internal sealed class StoreFactory
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
     /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
-    /// <see cref="PathWatcher.EnableRaisingEvents"/>.
+    /// <see cref="PathWatcher.EnableRaisingEvents"/>,
+    /// <see cref="Directory.GetFiles(string, string, SearchOption)"/>.
     /// </remarks>
     private async Task<ICollectionEngine> StartEngineAsync(
         ICollectionDefinition collectionDefinition,

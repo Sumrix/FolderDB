@@ -73,7 +73,8 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
     /// Also exceptions from:
     /// <see cref="Directory.CreateDirectory(string)"/>,
     /// <see cref="PathWatcher(string, NotifyFilters, IEnumerable{string}, ILogger{PathWatcher})"/>,
-    /// <see cref="PathWatcher.EnableRaisingEvents"/>.
+    /// <see cref="PathWatcher.EnableRaisingEvents"/>,
+    /// <see cref="Directory.GetFiles(string, string, SearchOption)"/>.
     /// </remarks>
     internal static async Task<CollectionEngine<TKey, TRecord, TProjection>> StartAsync(
         string collectionPath,
@@ -157,9 +158,29 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
         watcher.Error += (_, _) => collectionEngine.RequestDirectoryReconcile();
         watcher.EnableRaisingEvents = true;
 
-        collectionEngine.RequestDirectoryReconcile();
+        try
+        {
+            if (index.IsLoaded)
+            {
+                // The index is loaded, so we can reconcile the directory in the background.
+                collectionEngine.RequestDirectoryReconcile();
+            }
+            else
+            {
+                // The index is not loaded and records stay unknown until the first rescan completes,
+                // so we need to reconcile the directory synchronously before we can start the engine.
+                await directoryReconciler.ReconcileAsync(cancellationToken);
+            }
 
-        return collectionEngine;
+            // Started after the rescan, so that an interrupted one does not leave a partial index on disk.
+            index.StartAutoSave();
+            return collectionEngine;
+        }
+        catch
+        {
+            await collectionEngine.DisposeAsync();
+            throw;
+        }
     }
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
@@ -177,13 +198,12 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
             collectionContext.ProjectionVersion,
             loggerFactory.CreateLogger<JsonCollectionIndexPersistence<TKey, TProjection>>());
 
-        var engine = await RecordScopedIndexEngine<TKey, TRecord, TProjection>.StartAsync(
+        var engine = await RecordScopedIndexEngine<TKey, TRecord, TProjection>.LoadAsync(
             indexFilePath,
             collectionContext,
             persistence,
             storeContext.IndexAutoSaveInterval,
             loggerFactory,
-            autoSaveEnabled: true,
             cancellationToken);
 
         return new CollectionIndex<TKey, TRecord, TProjection>(engine, collectionContext);
