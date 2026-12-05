@@ -3,8 +3,9 @@ using System;
 namespace FolderDB.Indexing.Scopes;
 
 internal class ExclusiveIndexScope<TKey, TRecord, TProjection>(
-    IRecordScopedIndexEngine<TKey, TRecord, TProjection> engine,
+    RecordScopedIndexEngine<TKey, TRecord, TProjection> engine,
     IDisposable writerLock) : IDisposable
+    where TRecord : class
     where TKey : notnull
 {
     public void Clear()

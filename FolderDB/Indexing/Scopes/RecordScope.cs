@@ -6,9 +6,10 @@ using FolderDB.Indexing.State;
 namespace FolderDB.Indexing.Scopes;
 
 internal class RecordScope<TKey, TRecord, TProjection>(
-    IRecordScopedIndexEngine<TKey, TRecord, TProjection> engine,
+    RecordScopedIndexEngine<TKey, TRecord, TProjection> engine,
     IDisposable keyLock,
     TKey key) : IDisposable
+    where TRecord : class
     where TKey : notnull
 {
     public TKey Key { get; } = key;

@@ -3,7 +3,7 @@ using System;
 namespace FolderDB.Codecs;
 
 internal class RecordDecoder<TFrom, TCurrent>(
-    IRecordUpgrader<TFrom, TCurrent> upgrader,
+    Func<TFrom, TCurrent> upgrade,
     IRecordFormat<TFrom>? format)
     : IRecordDecoder<TCurrent>
 {
@@ -21,7 +21,7 @@ internal class RecordDecoder<TFrom, TCurrent>(
         try
         {
             var record = document.ReadRecord(format);
-            return upgrader.Upgrade(record);
+            return upgrade(record);
         }
         catch (RecordConversionException)
         {

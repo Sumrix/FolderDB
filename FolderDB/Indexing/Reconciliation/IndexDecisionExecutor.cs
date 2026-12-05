@@ -7,6 +7,7 @@ using FolderDB.Indexing.State;
 namespace FolderDB.Indexing.Reconciliation;
 
 internal class IndexDecisionExecutor<TKey, TRecord, TProjection>(RecordStore<TKey, TRecord> recordStore)
+    where TRecord : class
     where TKey : notnull
 {
     public IndexDecisionExecutionResult Execute(

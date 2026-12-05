@@ -15,7 +15,7 @@ using Nito.AsyncEx;
 
 namespace FolderDB.Indexing;
 
-internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScopedIndexEngine<TKey, TRecord, TProjection>
+internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDisposable
     where TRecord : class
     where TKey : notnull
 {
@@ -33,7 +33,7 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScop
     private RecordScopedIndexEngine(
         string indexPath,
         CollectionIndexState<TKey, TProjection>? state,
-        ICollectionIndexPersistence<TKey, TProjection> persistence,
+        JsonCollectionIndexPersistence<TKey, TProjection> persistence,
         CollectionContext<TKey, TRecord, TProjection> context,
         TimeSpan savingInterval,
         ILogger<RecordScopedIndexEngine<TKey, TRecord, TProjection>> logger,
@@ -64,7 +64,7 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IRecordScop
     public static async Task<RecordScopedIndexEngine<TKey, TRecord, TProjection>> LoadAsync(
         string indexFilePath,
         CollectionContext<TKey, TRecord, TProjection> context,
-        ICollectionIndexPersistence<TKey, TProjection> persistence,
+        JsonCollectionIndexPersistence<TKey, TProjection> persistence,
         TimeSpan? savingInterval = null,
         ILoggerFactory? loggerFactory = null,
         CancellationToken cancellationToken = default)

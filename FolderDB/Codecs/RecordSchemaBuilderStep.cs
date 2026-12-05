@@ -69,7 +69,7 @@ internal sealed class RecordSchemaBuilderStep<TFrom, TCurrent>
         else
         {
             var decoders = new RecordDecoderRegistry<TCurrent>();
-            ((IRecordDecoderRegistryContributor<TCurrent>)this).ContributeTo(decoders, new IdentityUpgrader<TCurrent>());
+            ((IRecordDecoderRegistryContributor<TCurrent>)this).ContributeTo(decoders, static record => record);
 
             return new RecordSchema<TCurrent>(decoders, _version.Value, _format);
         }
@@ -77,9 +77,9 @@ internal sealed class RecordSchemaBuilderStep<TFrom, TCurrent>
 
     void IRecordDecoderRegistryContributor<TCurrent>.ContributeTo<TTarget>(
         RecordDecoderRegistry<TTarget> decoderRegistry,
-        IRecordUpgrader<TCurrent, TTarget> nextUpgrader)
+        Func<TCurrent, TTarget> nextUpgrade)
     {
-        var decoder = new RecordDecoder<TCurrent, TTarget>(nextUpgrader, _format);
+        var decoder = new RecordDecoder<TCurrent, TTarget>(nextUpgrade, _format);
         if (!decoderRegistry.TryAdd(_version, decoder))
         {
             throw new InvalidOperationException(
@@ -91,7 +91,16 @@ internal sealed class RecordSchemaBuilderStep<TFrom, TCurrent>
             return;
         }
 
-        var chainedUpgrader = new ChainedUpgrader<TFrom, TCurrent, TTarget>(_upgradeFunction, nextUpgrader, _version.Value);
-        _previousNode.ContributeTo(decoderRegistry, chainedUpgrader);
+        var upgradeFunction = _upgradeFunction;
+        var version = _version.Value;
+
+        _previousNode.ContributeTo<TTarget>(decoderRegistry, record =>
+        {
+            var current = upgradeFunction(record)
+                ?? throw new RecordConversionException(
+                    $"Upgrade returned null: expected={version}, type={typeof(TCurrent).Name}.");
+
+            return nextUpgrade(current);
+        });
     }
 }

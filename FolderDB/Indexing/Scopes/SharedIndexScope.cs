@@ -10,9 +10,10 @@ using FolderDB.Runtime;
 namespace FolderDB.Indexing.Scopes;
 
 internal class SharedIndexScope<TKey, TRecord, TProjection>(
-    IRecordScopedIndexEngine<TKey, TRecord, TProjection> engine,
+    RecordScopedIndexEngine<TKey, TRecord, TProjection> engine,
     CollectionContext<TKey, TRecord, TProjection> context,
     IDisposable readerLock) : IDisposable
+    where TRecord : class
     where TKey : notnull
 {
     public IReadOnlyDictionary<TKey, IReadOnlyRecordIndexState<TKey, TProjection>> Records => engine.Records;

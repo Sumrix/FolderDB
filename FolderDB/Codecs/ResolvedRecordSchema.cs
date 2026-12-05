@@ -43,7 +43,7 @@ internal class ResolvedRecordSchema<TRecord>
         }
         else
         {
-            var decoder = new RecordDecoder<TRecord, TRecord>(new IdentityUpgrader<TRecord>(), schema.CurrentFormat);
+            var decoder = new RecordDecoder<TRecord, TRecord>(static record => record, schema.CurrentFormat);
             Current = new ResolvedSchemaVersion<TRecord>(null, decoder, GetCodec(codecs, decoder.CodecType, null));
             _versionsByNumber = [];
         }

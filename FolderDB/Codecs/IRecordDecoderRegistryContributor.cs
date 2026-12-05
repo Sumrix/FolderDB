@@ -1,3 +1,5 @@
+using System;
+
 namespace FolderDB.Codecs;
 
 /// <summary>
@@ -11,8 +13,8 @@ internal interface IRecordDecoderRegistryContributor<out TNext>
     /// </summary>
     /// <typeparam name="TCurrent">The current type in the chain being built.</typeparam>
     /// <param name="decoderRegistry">The registry of decoders by schema version.</param>
-    /// <param name="nextUpgrader">The next upgrade step to connect to.</param>
+    /// <param name="nextUpgrade">The next upgrade step to connect to.</param>
     public void ContributeTo<TCurrent>(
         RecordDecoderRegistry<TCurrent> decoderRegistry,
-        IRecordUpgrader<TNext, TCurrent> nextUpgrader);
+        Func<TNext, TCurrent> nextUpgrade);
 }

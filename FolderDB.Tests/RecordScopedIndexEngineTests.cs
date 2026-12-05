@@ -27,7 +27,7 @@ public class RecordScopedIndexEngineTests : IDisposable
             RecordSchema.StartWith(1, JsonCodec.CreateFormat(TestsJsonContext.Default.TestRecord)).Build(),
             TestsJsonContext.Default.String,
             TestsJsonContext.Default.String);
-    private static readonly ICollectionIndexPersistence<string, string> _stringPersistence =
+    private static readonly JsonCollectionIndexPersistence<string, string> _stringPersistence =
         TestCollectionContext.CreateJsonIndexPersistence(
             TestsJsonContext.Default.String,
             TestsJsonContext.Default.String,
@@ -43,7 +43,7 @@ public class RecordScopedIndexEngineTests : IDisposable
             RecordSchema.StartWith(1, JsonCodec.CreateFormat(TestsJsonContext.Default.TestRecord)).Build(),
             TestsJsonContext.Default.String,
             TestsJsonContext.Default.NoProjection);
-    private static readonly ICollectionIndexPersistence<string, NoProjection> _noProjectionPersistence =
+    private static readonly JsonCollectionIndexPersistence<string, NoProjection> _noProjectionPersistence =
         TestCollectionContext.CreateJsonIndexPersistence(
             TestsJsonContext.Default.String,
             TestsJsonContext.Default.NoProjection,

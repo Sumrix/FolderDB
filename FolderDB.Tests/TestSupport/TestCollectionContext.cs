@@ -63,7 +63,7 @@ internal static class TestCollectionContext
             NullLogger<IndexedRecordWriter<TKey, TRecord, TProjection>>.Instance);
     }
 
-    public static ICollectionIndexPersistence<TKey, TProjection> CreateJsonIndexPersistence<TKey, TProjection>(
+    public static JsonCollectionIndexPersistence<TKey, TProjection> CreateJsonIndexPersistence<TKey, TProjection>(
         JsonTypeInfo<TKey> keyTypeInfo,
         JsonTypeInfo<TProjection> projectionTypeInfo,
         IEqualityComparer<TKey> keyEqualityComparer)
