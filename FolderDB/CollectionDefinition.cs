@@ -170,7 +170,10 @@ public class CollectionDefinition<TKey, TRecord> : ICollectionDefinition
 
     // Virtual because only the definition knows the projection type its engine is started with.
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The definition has an invalid name.</exception>
+    /// <exception cref="ArgumentException">
+    /// <see cref="StoreOptions.ServiceDirectory"/> resolves to the store directory or to the directory
+    /// of the collection.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A schema version of the definition has a format whose codec is not in <see cref="StoreOptions.Codecs"/>.
     /// </exception>

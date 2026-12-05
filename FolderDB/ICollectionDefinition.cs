@@ -15,8 +15,8 @@ public interface ICollectionDefinition
     /// </summary>
     /// <remarks>
     /// Characters that a file name cannot contain are replaced with an underscore, so two names
-    /// that differ only in those characters end up colliding. The sanitized name must not equal
-    /// <c>.indices</c>, which the store reserves for index files.
+    /// that differ only in those characters end up colliding. The collection directory must not be
+    /// the directory set by <see cref="StoreOptions.ServiceDirectory"/>.
     /// </remarks>
     /// <returns>
     /// The name of the collection. The default is <see langword="null"/>, which indicates that

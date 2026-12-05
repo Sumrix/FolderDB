@@ -84,8 +84,13 @@ public class FolderStore : IFolderStore
     ///
     /// -or-
     ///
-    /// <paramref name="collectionDefinitions"/> contains a definition with an invalid name, or two
-    /// definitions that collide by name or by record type.
+    /// <paramref name="collectionDefinitions"/> contains two definitions that collide by name or by
+    /// record type.
+    ///
+    /// -or-
+    ///
+    /// <see cref="StoreOptions.ServiceDirectory"/> resolves to the store directory or to the directory
+    /// of a collection.
     ///
     /// -or-
     ///
@@ -170,7 +175,8 @@ public class FolderStore : IFolderStore
     ///
     /// -or-
     ///
-    /// <paramref name="definition"/> has an invalid name.
+    /// <see cref="StoreOptions.ServiceDirectory"/> resolves to the store directory or to the directory
+    /// of the collection.
     ///
     /// -or-
     ///
@@ -251,6 +257,11 @@ public class FolderStore : IFolderStore
     /// -or-
     ///
     /// <paramref name="path"/> is prefixed with, or contains, only a colon character (:).
+    ///
+    /// -or-
+    ///
+    /// <see cref="StoreOptions.ServiceDirectory"/> resolves to the store directory or to the directory
+    /// of the collection.
     ///
     /// -or-
     ///
@@ -339,7 +350,8 @@ public class FolderStore : IFolderStore
     ///
     /// -or-
     ///
-    /// <paramref name="definition"/> has an invalid name.
+    /// <see cref="StoreOptions.ServiceDirectory"/> resolves to the store directory or to the directory
+    /// of the collection.
     ///
     /// -or-
     ///

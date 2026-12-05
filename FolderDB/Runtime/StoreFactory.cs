@@ -17,16 +17,16 @@ namespace FolderDB.Runtime;
 // Internal because it is part of FolderStore's implementation.
 internal sealed class StoreFactory
 {
-    private const string IndexDirectoryName = ".indices";
-
-    private readonly string _indexDirectoryPath;
-    private readonly StoreContext _context;
-
-    private string RootPath { get; }
-
-    private ILoggerFactory LoggerFactory => _context.LoggerFactory;
+    private readonly string _rootPath;
+    private readonly string _serviceDirectoryPath;
+    private readonly StoreOptions _options;
+    private readonly ILoggerFactory _loggerFactory;
+    private StoreContext _context = null!;
 
     /// <exception cref="ArgumentNullException"><paramref name="rootPath"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <see cref="StoreOptions.ServiceDirectory"/> resolves to the store directory.
+    /// </exception>
     /// <remarks>
     /// Also exceptions from:
     /// <see cref="Path.GetFullPath(string)"/>.
@@ -35,11 +35,19 @@ internal sealed class StoreFactory
     {
         ArgumentNullException.ThrowIfNull(rootPath);
 
-        options ??= new StoreOptions();
+        _options = options ?? new StoreOptions();
 
-        RootPath = PathHelper.NormalizePath(rootPath);
-        _indexDirectoryPath = Path.Combine(RootPath, IndexDirectoryName);
-        _context = CreateContext(options);
+        _rootPath = PathHelper.GetFullDirectoryPath(rootPath);
+        _serviceDirectoryPath = PathHelper.GetFullDirectoryPath(Path.Combine(_rootPath, _options.ServiceDirectory));
+        _loggerFactory = _options.LoggerFactory ?? NullLoggerFactory.Instance;
+
+        if (PathHelper.OSDependedPathComparer.Equals(_serviceDirectoryPath, _rootPath))
+        {
+            throw new ArgumentException(
+                $"Service directory resolves to the store directory:" +
+                $" serviceDirectory=\"{_options.ServiceDirectory}\" path=\"{_rootPath}\".",
+                nameof(options));
+        }
     }
 
     /// <exception cref="ArgumentNullException">
@@ -50,8 +58,13 @@ internal sealed class StoreFactory
     /// <paramref name="collectionDefinitions"/> contains a <see langword="null"/> definition.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="collectionDefinitions"/> contains a definition with an invalid name, or two
-    /// definitions that collide by name or by record type.
+    /// <paramref name="collectionDefinitions"/> contains two definitions that collide by name or by
+    /// record type.
+    ///
+    /// -or-
+    ///
+    /// <see cref="StoreOptions.ServiceDirectory"/> resolves to the store directory or to the directory
+    /// of a collection.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A definition in <paramref name="collectionDefinitions"/> returned no collection engine.
@@ -77,6 +90,7 @@ internal sealed class StoreFactory
     {
         // Validation
         ArgumentNullException.ThrowIfNull(collectionDefinitions);
+        var factory = new StoreFactory(path, options);
 
         var enginesByType = new Dictionary<Type, ICollectionEngine>(collectionDefinitions.Count);
         var enginesByDirectoryName = new Dictionary<string, ICollectionEngine>(
@@ -93,7 +107,7 @@ internal sealed class StoreFactory
                     $"The collection definition at index {i} is null.");
             }
 
-            var directoryName = GetCollectionDirectoryName(collectionDefinition, nameof(collectionDefinitions));
+            var directoryName = GetCollectionDirectoryName(collectionDefinition);
 
             if (!enginesByType.TryAdd(collectionDefinition.RecordType, NullEngine.Instance))
             {
@@ -108,16 +122,18 @@ internal sealed class StoreFactory
                     nameof(collectionDefinitions));
             }
 
+            factory.ThrowIfServiceDirectoryCollides(directoryName, nameof(options));
+
             directoryNames[i] = directoryName;
         }
 
         // Construction
-        var factory = new StoreFactory(path, options);
-        var logger = factory.LoggerFactory.CreateLogger<StoreFactory>();
+        factory.CreateContext();
+        var logger = factory._loggerFactory.CreateLogger<StoreFactory>();
 
         using var _ = logger.BeginMethodScope();
 
-        logger.LogTrace("Opening: path=\"{RootPath}\"", factory.RootPath);
+        logger.LogTrace("Opening: path=\"{RootPath}\"", factory._rootPath);
         PathWatcher? rootPathWatcher = null;
 
         try
@@ -131,7 +147,7 @@ internal sealed class StoreFactory
 
                 var collectionEngine = await factory.StartEngineAsync(
                     collectionDefinition,
-                    Path.Combine(factory.RootPath, directoryName),
+                    Path.Combine(factory._rootPath, directoryName),
                     factory.GetIndexFilePath(directoryName),
                     cancellationToken);
 
@@ -142,24 +158,24 @@ internal sealed class StoreFactory
             // Only collection directories matter here. Watching LastWrite would report a collection
             // directory every time a file inside it changes and rescan the whole collection.
             rootPathWatcher = new PathWatcher(
-                factory.RootPath,
+                factory._rootPath,
                 NotifyFilters.DirectoryName,
-                logger: factory.LoggerFactory.CreateLogger<PathWatcher>());
+                logger: factory._loggerFactory.CreateLogger<PathWatcher>());
 
             var store = new FolderStore(
-                factory.RootPath,
+                factory._rootPath,
                 factory._context,
                 enginesByType,
                 enginesByDirectoryName,
                 rootPathWatcher);
 
-            logger.LogDebug("Opened: path=\"{RootPath}\"", factory.RootPath);
+            logger.LogDebug("Opened: path=\"{RootPath}\"", factory._rootPath);
 
             return store;
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed to open: path=\"{RootPath}\"", factory.RootPath);
+            logger.LogError(ex, "Failed to open: path=\"{RootPath}\"", factory._rootPath);
 
             DisposeHelper.SafeDispose(rootPathWatcher);
             foreach (var collectionEngine in enginesByType.Values)
@@ -174,7 +190,8 @@ internal sealed class StoreFactory
     /// <paramref name="path"/> or <paramref name="definition"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="definition"/> has an invalid name.
+    /// <see cref="StoreOptions.ServiceDirectory"/> resolves to the store directory or to the directory
+    /// of the collection.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// A schema version of <paramref name="definition"/> has a format whose codec is not in
@@ -199,14 +216,17 @@ internal sealed class StoreFactory
     {
         ArgumentNullException.ThrowIfNull(definition);
 
-        var directoryName = GetCollectionDirectoryName(definition, nameof(definition));
+        var directoryName = GetCollectionDirectoryName(definition);
 
         var factory = new StoreFactory(path, options);
-        var logger = factory.LoggerFactory.CreateLogger<StoreFactory>();
+        factory.ThrowIfServiceDirectoryCollides(directoryName, nameof(options));
+        factory.CreateContext();
+        
+        var logger = factory._loggerFactory.CreateLogger<StoreFactory>();
 
         using var _ = logger.BeginMethodScope();
 
-        logger.LogTrace("Opening: path=\"{RootPath}\"", factory.RootPath);
+        logger.LogTrace("Opening: path=\"{RootPath}\"", factory._rootPath);
 
         CollectionEngine<TKey, TRecord, TProjection>? collectionEngine = null;
 
@@ -214,7 +234,7 @@ internal sealed class StoreFactory
         {
             factory.CreateDirectories();
 
-            var collectionPath = Path.Combine(factory.RootPath, directoryName);
+            var collectionPath = Path.Combine(factory._rootPath, directoryName);
 
             collectionEngine = (CollectionEngine<TKey, TRecord, TProjection>)await factory.StartEngineAsync(
                 definition,
@@ -223,17 +243,17 @@ internal sealed class StoreFactory
                 cancellationToken);
 
             var collection = new FolderIndexedRecordCollection<TKey, TRecord, TProjection>(
-                factory.RootPath,
+                factory._rootPath,
                 factory._context,
                 collectionEngine);
 
-            logger.LogDebug("Opened: path=\"{RootPath}\"", factory.RootPath);
+            logger.LogDebug("Opened: path=\"{RootPath}\"", factory._rootPath);
 
             return collection;
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed to open: path=\"{RootPath}\"", factory.RootPath);
+            logger.LogError(ex, "Failed to open: path=\"{RootPath}\"", factory._rootPath);
 
             await DisposeHelper.SafeDispose(collectionEngine);
             factory._context.Dispose();
@@ -242,23 +262,32 @@ internal sealed class StoreFactory
         }
     }
 
-    /// <exception cref="ArgumentException">
-    /// The definition returned a name that sanitizes to the reserved index directory name.
-    /// </exception>
-    private static string GetCollectionDirectoryName(ICollectionDefinition collectionDefinition, string paramName)
+    private static string GetCollectionDirectoryName(ICollectionDefinition collectionDefinition)
     {
         var name = collectionDefinition.Name ?? collectionDefinition.RecordType.Name;
 
-        var directoryName = PathHelper.SanitizeFileName(name);
+        return PathHelper.SanitizeFileName(name);
+    }
 
-        if (PathHelper.OSDependedPathComparer.Equals(directoryName, IndexDirectoryName))
+    /// <exception cref="ArgumentException">
+    /// The service directory resolves to the store directory or to the directory of a collection.
+    /// </exception>
+    /// <remarks>
+    /// Also exceptions from:
+    /// <see cref="Path.GetFullPath(string)"/>.
+    /// </remarks>
+    private void ThrowIfServiceDirectoryCollides(
+        string collectionDirectoryName,
+        string paramName)
+    {
+        var collectionPath = PathHelper.GetFullDirectoryPath(Path.Combine(_rootPath, collectionDirectoryName));
+        if (PathHelper.OSDependedPathComparer.Equals(_serviceDirectoryPath, collectionPath))
         {
             throw new ArgumentException(
-                $"The collection name '{name}' collides with the reserved index directory '{IndexDirectoryName}'.",
+                $"Service directory resolves to a collection directory: serviceDirectory=\"{_serviceDirectoryPath}\" " +
+                $"collectionDirectory=\"{collectionDirectoryName}\" path=\"{collectionPath}\".",
                 paramName);
         }
-
-        return directoryName;
     }
 
     /// <remarks>
@@ -267,13 +296,13 @@ internal sealed class StoreFactory
     /// </remarks>
     private void CreateDirectories()
     {
-        Directory.CreateDirectory(RootPath);
-        Directory.CreateDirectory(_indexDirectoryPath);
+        Directory.CreateDirectory(_rootPath);
+        Directory.CreateDirectory(_serviceDirectoryPath);
     }
 
     private string GetIndexFilePath(string directoryName)
     {
-        return Path.Combine(_indexDirectoryPath, $"{directoryName}.index.json");
+        return Path.Combine(_serviceDirectoryPath, $"{directoryName}.index.json");
     }
 
     /// <exception cref="InvalidOperationException">The definition returned no engine.</exception>
@@ -306,19 +335,17 @@ internal sealed class StoreFactory
         return collectionEngine;
     }
 
-    private static StoreContext CreateContext(StoreOptions options)
+    private void CreateContext()
     {
-        var loggerFactory = options.LoggerFactory ?? NullLoggerFactory.Instance;
-
-        return new StoreContext
+        _context = new StoreContext
         {
-            LoggerFactory = loggerFactory,
-            FileStore = options.FileStore ?? new FileStore(loggerFactory.CreateLogger<FileStore>()),
-            RetryScheduler = new TimeBucketQueueManager(options.ReconciliationRetryDelays, loggerFactory),
-            ReadRetryDelays = options.OperationRetryDelays.Read,
-            WriteRetryDelays = options.OperationRetryDelays.Write,
-            IndexAutoSaveInterval = options.IndexAutoSaveInterval,
-            Codecs = new RecordCodecRegistry(options.Codecs)
+            LoggerFactory = _loggerFactory,
+            FileStore = _options.FileStore ?? new FileStore(_loggerFactory.CreateLogger<FileStore>()),
+            RetryScheduler = new TimeBucketQueueManager(_options.ReconciliationRetryDelays, _loggerFactory),
+            ReadRetryDelays = _options.OperationRetryDelays.Read,
+            WriteRetryDelays = _options.OperationRetryDelays.Write,
+            IndexAutoSaveInterval = _options.IndexAutoSaveInterval,
+            Codecs = new RecordCodecRegistry(_options.Codecs)
         };
     }
 

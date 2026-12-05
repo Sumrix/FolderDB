@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using FolderDB.Infrastructure.Helpers;
 using FolderDB.Infrastructure.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -70,7 +69,6 @@ internal class PathWatcher : IDisposable
                 return;
             }
 
-            path = PathHelper.NormalizePath(path);
             if (!MatchesFilter(path))
             {
                 _logger.LogTrace(
@@ -84,7 +82,7 @@ internal class PathWatcher : IDisposable
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to normalize watcher path: rawPath=\"{RawPath}\"", path);
+            _logger.LogError(ex, "Watcher path handler failed: path=\"{Path}\"", path);
             Error?.Invoke(this, ex);
         }
     }

@@ -8,7 +8,8 @@ internal static class PathHelper
     public static readonly StringComparer OSDependedPathComparer =
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-    private static readonly char[] _invalidChars = Path.GetInvalidFileNameChars();
+    private static readonly char[] _invalidFileNameChars = Path.GetInvalidFileNameChars();
+    private static readonly char[] _invalidPathChars = Path.GetInvalidPathChars();
 
     public static string SanitizeFileName(string name)
     {
@@ -29,7 +30,7 @@ internal static class PathHelper
             for (; i >= 0; i--)
             {
                 char c = original[i];
-                span[i] = _invalidChars.AsSpan().Contains(c) ? '_' : c;
+                span[i] = _invalidFileNameChars.AsSpan().Contains(c) ? '_' : c;
             }
         });
     }
@@ -43,7 +44,7 @@ internal static class PathHelper
         var span = extension.AsSpan();
         return !span.IsEmpty
             && Path.GetExtension(span).Length == span.Length
-            && span.IndexOfAny(_invalidChars) < 0
+            && span.IndexOfAny(_invalidFileNameChars) < 0
             && span[^1] != ' ';
     }
 
@@ -51,8 +52,26 @@ internal static class PathHelper
     /// Also exceptions from:
     /// <see cref="Path.GetFullPath(string)"/>.
     /// </remarks>
-    public static string NormalizePath(string path)
+    public static string GetFullDirectoryPath(string path)
     {
-        return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+    }
+
+    /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The value is a zero-length string, contains only white space, or contains one or more of the
+    /// invalid characters defined in <see cref="Path.GetInvalidPathChars"/>.
+    /// </exception>
+    public static void ThrowIfInvalidPath(string value, string paramName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, paramName);
+
+        var index = value.IndexOfAny(_invalidPathChars);
+        if (index >= 0)
+        {
+            throw new ArgumentException(
+                $"The path contains an invalid character U+{(int)value[index]:X4} at index {index}.",
+                paramName);
+        }
     }
 }

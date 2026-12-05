@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using FolderDB.Codecs;
 using FolderDB.FileStorage;
 using FolderDB.Infrastructure.Helpers;
@@ -24,6 +25,7 @@ public sealed class StoreOptions
     private IReadOnlyList<TimeSpan> _reconciliationRetryDelays = _defaultReconciliationDelays;
     private static readonly IReadOnlyList<IRecordCodec> _defaultCodecs = [new JsonCodec()];
     private IReadOnlyList<IRecordCodec> _codecs = _defaultCodecs;
+    private string _serviceDirectory = ".folderdb";
 
     /// <summary>
     /// Gets or sets the factory used to create loggers for the store.
@@ -130,6 +132,30 @@ public sealed class StoreOptions
     {
         get => _codecs;
         set => _codecs = CopyCheckedCodecs(value);
+    }
+
+    /// <summary>
+    /// Gets or sets the directory where the store keeps its service files, such as indexes.
+    /// </summary>
+    /// <remarks>
+    /// A relative path is resolved against the store directory.
+    /// </remarks>
+    /// <returns>
+    /// The relative or absolute path of the directory. The default is ".folderdb".
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The value is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The value is a zero-length string, contains only white space, or contains one or more of the
+    /// invalid characters defined in <see cref="Path.GetInvalidPathChars"/>.
+    /// </exception>
+    public string ServiceDirectory
+    {
+        get => _serviceDirectory;
+        set
+        {
+            PathHelper.ThrowIfInvalidPath(value, nameof(value));
+            _serviceDirectory = value;
+        }
     }
 
     private static IReadOnlyList<IRecordCodec> CopyCheckedCodecs(IReadOnlyList<IRecordCodec> value)
