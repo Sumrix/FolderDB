@@ -13,7 +13,7 @@ internal class CollectionIndexState<TKey, TProjection>
 {
     public ConcurrentDictionary<TKey, RecordIndexState<TKey, TProjection>> Records { get; }
 
-    public ConcurrentDictionary<string, FileIndexState<TKey, TProjection>> Files { get; }
+    public ConcurrentDictionary<string, FileIndexEntry<TKey, TProjection>> Files { get; }
 
     public CollectionIndexState(IEqualityComparer<TKey> keyEqualityComparer)
     {

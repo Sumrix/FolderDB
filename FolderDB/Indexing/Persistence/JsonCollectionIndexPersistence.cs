@@ -112,17 +112,19 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection>
     {
         var dtoRecords = (
             from record in state.Records.Values
-            let files = record.Files.Where(kv => kv.Value.Status != FileIndexStatus.Reserved)
+            let files = record.Files.Values
+                .Select(entry => entry.State)
+                .Where(file => file.Status != FileIndexStatus.Reserved)
                 .ToDictionary(
-                    kv => kv.Key,
-                    kv => new FileDto(
-                        kv.Value.Status == FileIndexStatus.Committed
-                            ? JsonSerializer.SerializeToUtf8Bytes(kv.Value.Projection!, _projectionTypeInfo)
+                    file => file.FileName,
+                    file => new FileDto(
+                        file.Status == FileIndexStatus.Committed
+                            ? JsonSerializer.SerializeToUtf8Bytes(file.Projection!, _projectionTypeInfo)
                             : null,
-                        kv.Value.Fingerprint,
-                        kv.Value.Status,
-                        kv.Value.ErrorInfo,
-                        kv.Value.SchemaVersion))
+                        file.Fingerprint,
+                        file.Status,
+                        file.ErrorInfo,
+                        file.SchemaVersion))
             where files.Count != 0
             let keyBytes = JsonSerializer.SerializeToUtf8Bytes(record.Key, _keyTypeInfo)
             select new RecordDto(keyBytes, files)
@@ -167,18 +169,22 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection>
                     ? JsonSerializer.Deserialize(fileDto.Projection, _projectionTypeInfo)
                     : default;
 
-                var fileState = new FileIndexState<TKey, TProjection>
+                var file = new FileIndexEntry<TKey, TProjection>
                 {
-                    Record = record,
-                    Status = fileDto.Status,
-                    ErrorInfo = fileDto.ErrorInfo,
-                    Projection = projection,
-                    Fingerprint = fileDto.Fingerprint,
-                    SchemaVersion = fileDto.SchemaVersion
+                    State = new FileIndexState<TKey, TProjection>
+                    {
+                        Record = record,
+                        FileName = fileName,
+                        Status = fileDto.Status,
+                        ErrorInfo = fileDto.ErrorInfo,
+                        Projection = projection,
+                        Fingerprint = fileDto.Fingerprint,
+                        SchemaVersion = fileDto.SchemaVersion
+                    }
                 };
 
-                state.Files[fileName] = fileState;
-                record.Files[fileName] = fileState;
+                state.Files[fileName] = file;
+                record.Files[fileName] = file;
             }
         }
 

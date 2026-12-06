@@ -106,7 +106,7 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
             return new ReadResult<TRecord>(null);
         }
 
-        var fileName = recordState.CurrentFileName;
+        var fileName = recordState.CurrentFile.FileName;
         var filePath = Path.Combine(collectionPath, fileName);
         var readResult = await store.ReadAsync(filePath, cancellationToken);
 

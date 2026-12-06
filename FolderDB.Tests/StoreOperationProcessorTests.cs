@@ -474,7 +474,7 @@ public class StoreOperationProcessorTests
             using var recordScope = await scope.LockRecordAsync(key);
 
             Assert.True(recordScope.TryGetState(out var recordState));
-            return recordState.CurrentFileName;
+            return recordState.CurrentFile.FileName;
         }
 
         public async Task AssertIndexEmptyAsync()
@@ -500,7 +500,7 @@ public class StoreOperationProcessorTests
             using var scope = await Index.EnterSharedScopeAsync();
             var record = Assert.Single(scope.Records).Value;
             Assert.Equal(key, record.Key);
-            Assert.Equal(Assert.Single(scope.Files).Key, record.CurrentFileName);
+            Assert.Equal(Assert.Single(scope.Files).Key, record.CurrentFile.FileName);
             var file = Assert.Single(scope.Files).Value;
             Assert.Equal(key, file.Record.Key);
             Assert.Equal(FileIndexStatus.Committed, file.Status);

@@ -15,6 +15,8 @@ using Nito.AsyncEx;
 
 namespace FolderDB.Indexing;
 
+// Every index mutation goes through this class, under the exclusive lock of the key it changes, so the
+// methods need no defensive copies or re-reads of their own state.
 internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDisposable
     where TRecord : class
     where TKey : notnull
@@ -46,7 +48,8 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
 
         KeyLocks = new StripedAsyncLock<TKey>(128, context.KeyEqualityComparer);
         Records = new CovariantReadOnlyDictionary<TKey, RecordIndexState<TKey, TProjection>, IReadOnlyRecordIndexState<TKey, TProjection>>(_indexState.Records);
-        Files = new CovariantReadOnlyDictionary<string, FileIndexState<TKey, TProjection>, IReadOnlyFileIndexState<TKey, TProjection>>(_indexState.Files);
+        Files = new ProjectedReadOnlyDictionary<string, FileIndexEntry<TKey, TProjection>, IReadOnlyFileIndexState<TKey, TProjection>>(
+            _indexState.Files, static entry => entry.State);
         
         _autoSaver = new AutoSaver(
             indexPath,
@@ -142,11 +145,15 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
             return UpdateExistingFile(key, fileName, fingerprint, schemaVersion, record, errorInfo, ownedFile);
         }
 
-        var fileState = CreateFileState(recordState, fingerprint, schemaVersion, record, errorInfo);
-        fileState = _indexState.Files.GetOrAdd(fileName, fileState);
+        var newFile = new FileIndexEntry<TKey, TProjection>
+        {
+            State = CreateFileState(recordState, fileName, fingerprint, schemaVersion, record, errorInfo)
+        };
+        var file = _indexState.Files.GetOrAdd(fileName, newFile);
+        var fileState = file.State;
         if (ReferenceEquals(fileState.Record, recordState))
         {
-            recordState.Files[fileName] = fileState;
+            recordState.Files[fileName] = file;
             recordState.RecalculateCurrent();
             if (recordIsNew)
             {
@@ -176,22 +183,26 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
         using var _ = _logger.BeginMethodScope();
 
         var recordState = GetOrCreateRecord(key, out var recordIsNew);
-        var fileState = new FileIndexState<TKey, TProjection>
+        var file = new FileIndexEntry<TKey, TProjection>
         {
-            Record = recordState,
-            Status = FileIndexStatus.Reserved,
-            ErrorInfo = null,
-            Projection = default,
-            Fingerprint = default,
-            SchemaVersion = null
+            State = new FileIndexState<TKey, TProjection>
+            {
+                Record = recordState,
+                FileName = fileName,
+                Status = FileIndexStatus.Reserved,
+                ErrorInfo = null,
+                Projection = default,
+                Fingerprint = default,
+                SchemaVersion = null
+            }
         };
 
-        if (!_indexState.Files.TryAdd(fileName, fileState))
+        if (!_indexState.Files.TryAdd(fileName, file))
         {
             return false;
         }
 
-        recordState.Files[fileName] = fileState;
+        recordState.Files[fileName] = file;
         recordState.RecalculateCurrent();
         if (recordIsNew)
         {
@@ -208,18 +219,22 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
         using var _ = _logger.BeginMethodScope();
 
         if (_indexState.Files.TryGetValue(fileName, out var file) &&
-            _context.KeyEqualityComparer.Equals(file.Record.Key, key) &&
-            file.Status == FileIndexStatus.Reserved)
+            file.State is var fileState &&
+            _context.KeyEqualityComparer.Equals(fileState.Record.Key, key) &&
+            fileState.Status == FileIndexStatus.Reserved)
         {
             var projection = _context.CreateProjection(record);
-            file.Status = FileIndexStatus.Committed;
-            file.ErrorInfo = null;
-            file.Projection = projection;
-            file.Fingerprint = fingerprint;
-            // A successfully written reserved file has the codec's current physical schema version.
-            file.SchemaVersion = _context.Schema.CurrentSchemaVersion;
-            file.Record.RecalculateCurrent();
-            _indexState.Records[key] = file.Record;
+            file.State = fileState with
+            {
+                Status = FileIndexStatus.Committed,
+                ErrorInfo = null,
+                Projection = projection,
+                Fingerprint = fingerprint,
+                // A successfully written reserved file has the codec's current physical schema version.
+                SchemaVersion = _context.Schema.CurrentSchemaVersion
+            };
+            fileState.Record.RecalculateCurrent();
+            _indexState.Records[key] = fileState.Record;
 
             _logger.LogDebug("Committed reserved file: key={Key} file=\"{File}\"", key, fileName);
             _autoSaver.MarkDirty();
@@ -262,13 +277,14 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
             return IndexOperationResult.NoChanges;
         }
 
-        if (!_context.KeyEqualityComparer.Equals(file.Record.Key, key))
+        var record = file.State.Record;
+        if (!_context.KeyEqualityComparer.Equals(record.Key, key))
         {
             _logger.LogTrace(
                 "Delete file blocked by another key: key={Key} file=\"{File}\" existingKey={ExistingKey}",
                 key,
                 fileName,
-                file.Record.Key);
+                record.Key);
             return IndexOperationResult.BlockedByAnotherKey;
         }
 
@@ -277,7 +293,6 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
             return IndexOperationResult.NoChanges;
         }
 
-        var record = file.Record;
         record.Files.Remove(fileName);
         if (record.Files.Count > 0)
         {
@@ -319,6 +334,7 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
 
     private FileIndexState<TKey, TProjection> CreateFileState(
         RecordIndexState<TKey, TProjection> recordState,
+        string fileName,
         FileFingerprint fingerprint,
         int? schemaVersion,
         TRecord? record,
@@ -328,6 +344,7 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
             ? new FileIndexState<TKey, TProjection>
             {
                 Record = recordState,
+                FileName = fileName,
                 Status = FileIndexStatus.Committed,
                 Projection = _context.CreateProjection(record),
                 Fingerprint = fingerprint,
@@ -336,6 +353,7 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
             : new FileIndexState<TKey, TProjection>
             {
                 Record = recordState,
+                FileName = fileName,
                 Status = FileIndexStatus.Committed,
                 ErrorInfo = errorInfo,
                 Projection = default,
@@ -351,8 +369,11 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
         int? schemaVersion,
         TRecord? record,
         FileErrorInfo? errorInfo,
-        FileIndexState<TKey, TProjection> fileState)
+        FileIndexEntry<TKey, TProjection> file)
     {
+        var fileState = file.State;
+        var projection = fileState.Projection;
+        var newSchemaVersion = fileState.SchemaVersion;
         var updated = false;
 
         if (fileState.Fingerprint != fingerprint)
@@ -361,37 +382,41 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
             // Error states keep the previous projection until a valid file version is read.
             if (record != null)
             {
-                // Create projection before updating fingerprint to avoid partial update if projection creation throws.
-                fileState.Projection = _context.CreateProjection(record);
+                projection = _context.CreateProjection(record);
             }
 
-            fileState.Fingerprint = fingerprint;
             updated = true;
         }
 
         if (record != null && fileState.SchemaVersion != schemaVersion)
         {
-            fileState.SchemaVersion = schemaVersion;
+            newSchemaVersion = schemaVersion;
             updated = true;
         }
 
         if (fileState.Status != FileIndexStatus.Committed)
         {
-            fileState.Status = FileIndexStatus.Committed;
             updated = true;
         }
 
         if (fileState.ErrorInfo != errorInfo)
         {
-            fileState.ErrorInfo = errorInfo;
             updated = true;
         }
 
         if (updated)
         {
+            file.State = fileState with
+            {
+                Status = FileIndexStatus.Committed,
+                ErrorInfo = errorInfo,
+                Projection = projection,
+                Fingerprint = fingerprint,
+                SchemaVersion = newSchemaVersion
+            };
             fileState.Record.RecalculateCurrent();
             _logger.LogDebug("Updated fingerprint: file=\"{File}\" key={Key} fingerprint=\"{Fingerprint}\" status={Status}",
-                fileName, key, fingerprint, fileState.Status);
+                fileName, key, fingerprint, FileIndexStatus.Committed);
             _autoSaver.MarkDirty();
 
             return IndexOperationResult.Applied;

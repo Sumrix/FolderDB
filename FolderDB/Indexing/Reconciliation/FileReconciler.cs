@@ -248,14 +248,14 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             return CreateOutcome(pass, keyLockMismatch: true);
         }
 
-        // Resolve FileUpdateIntent against the recalculated CurrentFileName and update the file
+        // Resolve FileUpdateIntent against the recalculated current file and update the file
         if (pass.FileUpdateIntent is null or FileUpdateIntent.DoNothing)
         {
             return CreateOutcome(pass);
         }
 
         var currentFile = diskKeyScope!.TryGetState(out var recordState) &&
-                          PathHelper.OSDependedPathComparer.Equals(recordState.CurrentFileName, fileName);
+                          PathHelper.OSDependedPathComparer.Equals(recordState.CurrentFile.FileName, fileName);
         var fileUpdateDecision = _fileUpdateDecisionMaker!.MakeDecision(pass.FileUpdateIntent.Value, currentFile);
         if (fileUpdateDecision == FileUpdateDecision.DoNothing)
         {

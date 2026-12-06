@@ -100,10 +100,10 @@ public class DirectoryReconcilerTests
         var record = Assert.Single(scope.Records).Value;
         Assert.Equal("shared-id", record.Key);
         Assert.Equal(2, record.Files.Count);
-        Assert.Equal("b.json", record.CurrentFileName);
+        Assert.Equal("b.json", record.CurrentFile.FileName);
         Assert.True(scope.Files.ContainsKey("a.json"));
         Assert.True(scope.Files.ContainsKey("b.json"));
-        Assert.Equal("two", record.GetCurrentFileState().Projection);
+        Assert.Equal("two", record.CurrentFile.Projection);
     }
 
     private static void AssertNoRetry(ReconcilerHarness harness) => Assert.Equal(0, harness.RetryScheduler.PendingCount);

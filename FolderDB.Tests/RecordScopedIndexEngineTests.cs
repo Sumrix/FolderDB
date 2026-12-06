@@ -103,10 +103,10 @@ public class RecordScopedIndexEngineTests : IDisposable
 
         engine.Upsert("id-1", "b.json", new(t1, 1, true), 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
         engine.Upsert("id-1", "c.json", new(t2, 1, true), 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
-        engine.Records["id-1"].CurrentFileName.Should().Be("c.json");
+        engine.Records["id-1"].CurrentFile.FileName.Should().Be("c.json");
 
         engine.Upsert("id-1", "a.json", new(t2, 1, true), 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
-        engine.Records["id-1"].CurrentFileName.Should().Be("a.json");
+        engine.Records["id-1"].CurrentFile.FileName.Should().Be("a.json");
     }
 
     [Fact]
@@ -124,10 +124,10 @@ public class RecordScopedIndexEngineTests : IDisposable
         engine.Upsert("id-1", "committed.json", older, 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
         engine.Upsert("id-1", "invalid.json", newer, errorInfo).Should().Be(IndexOperationResult.Applied);
 
-        engine.Records["id-1"].CurrentFileName.Should().Be("committed.json");
+        engine.Records["id-1"].CurrentFile.FileName.Should().Be("committed.json");
 
         engine.DeleteFile("id-1", "committed.json").Should().Be(IndexOperationResult.Applied);
-        engine.Records["id-1"].CurrentFileName.Should().Be("invalid.json");
+        engine.Records["id-1"].CurrentFile.FileName.Should().Be("invalid.json");
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public class RecordScopedIndexEngineTests : IDisposable
         engine.TryReserveFileName("id-1", fileName).Should().BeTrue();
         var fp = new FileFingerprint(new DateTime(2025, 01, 01, 0, 0, 1, DateTimeKind.Utc), 123, true);
         engine.CommitReservedFileName("id-1", fileName, fp, new("id-1", "value")).Should().BeTrue();
-        engine.Records["id-1"].CurrentFileName.Should().Be(fileName);
+        engine.Records["id-1"].CurrentFile.FileName.Should().Be(fileName);
         engine.Files[fileName].SchemaVersion.Should().Be(1);
     }
 
@@ -228,7 +228,7 @@ public class RecordScopedIndexEngineTests : IDisposable
 
         engine.Files["file-a.json"].Projection.Should().Be("first"); 
         
-        var currentFile = engine.Records["id-1"].GetCurrentFileState();
+        var currentFile = engine.Records["id-1"].CurrentFile;
 
         currentFile.Projection.Should().Be("first");
         currentFile.ErrorInfo.Should().Be(errorInfo);
@@ -257,7 +257,7 @@ public class RecordScopedIndexEngineTests : IDisposable
             _stringPersistence,
             cancellationToken: TestContext.Current.CancellationToken);
 
-        engine.Records["id-1"].GetCurrentFileState().Projection.Should().Be("Harry Potter");
+        engine.Records["id-1"].CurrentFile.Projection.Should().Be("Harry Potter");
         engine.Files["user.json"].Projection.Should().Be("Harry Potter");
         engine.Files["user.json"].Status.Should().Be(FileIndexStatus.Committed);
         engine.Files["user.json"].ErrorInfo.Should().BeNull();
@@ -276,14 +276,18 @@ public class RecordScopedIndexEngineTests : IDisposable
         var fingerprint = new FileFingerprint(DateTime.UnixEpoch, 1, true);
         var state = new CollectionIndexState<string, string>(StringComparer.Ordinal);
         var record = new RecordIndexState<string, string> { Key = "id-1" };
-        var file = new FileIndexState<string, string>
+        var file = new FileIndexEntry<string, string>
         {
-            Record = record,
-            Status = FileIndexStatus.Committed,
-            ErrorInfo = errorInfo,
-            Projection = default!,
-            Fingerprint = fingerprint,
-            SchemaVersion = 1
+            State = new FileIndexState<string, string>
+            {
+                Record = record,
+                FileName = "user.json",
+                Status = FileIndexStatus.Committed,
+                ErrorInfo = errorInfo,
+                Projection = default!,
+                Fingerprint = fingerprint,
+                SchemaVersion = 1
+            }
         };
         state.Records["id-1"] = record;
         state.Files["user.json"] = file;
@@ -299,8 +303,8 @@ public class RecordScopedIndexEngineTests : IDisposable
         engine.Files["user.json"].Status.Should().Be(FileIndexStatus.Committed);
         engine.Files["user.json"].ErrorInfo.Should().Be(errorInfo);
         engine.Files["user.json"].SchemaVersion.Should().Be(1);
-        engine.Records["id-1"].CurrentFileName.Should().Be("user.json");
-        engine.Records["id-1"].GetCurrentFileState().ErrorInfo.Should().Be(errorInfo);
+        engine.Records["id-1"].CurrentFile.FileName.Should().Be("user.json");
+        engine.Records["id-1"].CurrentFile.ErrorInfo.Should().Be(errorInfo);
     }
 
     [Fact]
@@ -335,7 +339,7 @@ public class RecordScopedIndexEngineTests : IDisposable
             .Select(static kv => new RecordSnapshot(
                 kv.Key,
                 kv.Value.Key,
-                kv.Value.CurrentFileName,
+                kv.Value.CurrentFile.FileName,
                 kv.Value.Files.OrderBy(static f => f.Key, StringComparer.Ordinal)
                     .Select(static f => new FileSnapshot(f.Key, GetOwnerKey(f.Value), f.Value.Status, f.Value.Fingerprint))
                     .ToArray()))

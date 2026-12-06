@@ -15,17 +15,17 @@ namespace FolderDB.Indexing.State;
 /// </remarks>
 internal class RecordIndexState<TKey, TProjection> : IReadOnlyRecordIndexState<TKey, TProjection>
 {
-    private readonly CovariantReadOnlyDictionary<
+    private readonly ProjectedReadOnlyDictionary<
         string,
-        FileIndexState<TKey, TProjection>,
+        FileIndexEntry<TKey, TProjection>,
         IReadOnlyFileIndexState<TKey, TProjection>> _readOnlyFiles;
-    private string? _currentFileName;
+    private FileIndexState<TKey, TProjection>? _currentFile;
 
     public required TKey Key { get; init; }
 
-    public Dictionary<string, FileIndexState<TKey, TProjection>> Files { get; }
+    public Dictionary<string, FileIndexEntry<TKey, TProjection>> Files { get; }
 
-    public string CurrentFileName => _currentFileName
+    public IReadOnlyFileIndexState<TKey, TProjection> CurrentFile => _currentFile
         ?? throw new InvalidOperationException("Record index state does not have a current file.");
 
     IReadOnlyDictionary<string, IReadOnlyFileIndexState<TKey, TProjection>>
@@ -34,18 +34,19 @@ internal class RecordIndexState<TKey, TProjection> : IReadOnlyRecordIndexState<T
     public RecordIndexState()
     {
         Files = new(PathHelper.OSDependedPathComparer);
-        _readOnlyFiles = new(Files);
+        _readOnlyFiles = new(Files, static entry => entry.State);
     }
 
     public void RecalculateCurrent()
     {
-        _currentFileName = Files
-            .Select(kv => new FileSelectionKey(
-                GetPriority(kv.Value.Status, kv.Value.ErrorInfo),
-                kv.Value.Fingerprint.LastWriteUtc,
-                kv.Key))
+        _currentFile = Files
+            .Select(kv =>
+            {
+                var state = kv.Value.State;
+                return new FileSelectionKey(GetPriority(state.Status, state.ErrorInfo), state);
+            })
             .Max(FileComparer.Instance)
-            ?.FileName
+            ?.State
             ?? throw new InvalidOperationException("Record index state does not have files.");
     }
 
@@ -78,20 +79,14 @@ internal class RecordIndexState<TKey, TProjection> : IReadOnlyRecordIndexState<T
             var cmp = x.Priority.CompareTo(y.Priority);
             if (cmp != 0) return cmp;
 
-            cmp = Nullable.Compare(x.LastWriteUtc, y.LastWriteUtc);
+            cmp = Nullable.Compare(x.State.Fingerprint.LastWriteUtc, y.State.Fingerprint.LastWriteUtc);
             if (cmp != 0) return cmp;
 
-            return -PathHelper.OSDependedPathComparer.Compare(x.FileName, y.FileName);
+            return -PathHelper.OSDependedPathComparer.Compare(x.State.FileName, y.State.FileName);
         }
     }
 
     private sealed record FileSelectionKey(
         int Priority,
-        DateTime? LastWriteUtc,
-        string FileName);
-
-    public IReadOnlyFileIndexState<TKey, TProjection> GetCurrentFileState()
-    {
-        return Files[CurrentFileName];
-    }
+        FileIndexState<TKey, TProjection> State);
 }

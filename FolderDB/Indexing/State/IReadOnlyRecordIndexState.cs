@@ -9,9 +9,7 @@ internal interface IReadOnlyRecordIndexState<TKey, TProjection>
 {
     TKey Key { get; }
 
-    string CurrentFileName { get; }
+    IReadOnlyFileIndexState<TKey, TProjection> CurrentFile { get; }
 
     IReadOnlyDictionary<string, IReadOnlyFileIndexState<TKey, TProjection>> Files { get; }
-
-    IReadOnlyFileIndexState<TKey, TProjection> GetCurrentFileState();
 }

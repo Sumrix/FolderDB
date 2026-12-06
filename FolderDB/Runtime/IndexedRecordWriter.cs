@@ -49,7 +49,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
             return await InsertAsync(recordScope, record, cancellationToken);
         }
 
-        var fileName = recordState.CurrentFileName;
+        var fileName = recordState.CurrentFile.FileName;
         if (!string.Equals(Path.GetExtension(fileName), store.CurrentFileExtension, StringComparison.OrdinalIgnoreCase))
         {
             var insertResult = await InsertAsync(recordScope, record, cancellationToken);
@@ -122,7 +122,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
 
         // The current file goes last: if a delete fails midway, the record keeps its current state
         // instead of falling back to an older duplicate file.
-        var currentFileName = recordState.CurrentFileName;
+        var currentFileName = recordState.CurrentFile.FileName;
         var fileNames = recordState.Files.Keys
             .Where(fileName => !PathHelper.OSDependedPathComparer.Equals(fileName, currentFileName))
             .Append(currentFileName)

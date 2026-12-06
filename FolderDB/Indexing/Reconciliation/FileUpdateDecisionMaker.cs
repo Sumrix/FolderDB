@@ -26,7 +26,7 @@ internal class FileUpdateDecisionMaker<TKey, TRecord, TProjection>(int currentSc
 
         var isCurrentFile = PathHelper.OSDependedPathComparer.Equals(
             fileName,
-            indexedState.Record.CurrentFileName);
+            indexedState.Record.CurrentFile.FileName);
         return indexedState.SchemaVersion != currentSchemaVersion && isCurrentFile
             ? FileUpdateIntent.ReadFile
             : FileUpdateIntent.DoNothing;

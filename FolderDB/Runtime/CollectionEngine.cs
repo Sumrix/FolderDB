@@ -328,7 +328,7 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
         IReadOnlyRecordIndexState<TKey, TProjection> record,
         [MaybeNullWhen(false)] out TProjection projection)
     {
-        var fileState = record.GetCurrentFileState();
+        var fileState = record.CurrentFile;
         if (fileState.Status == FileIndexStatus.Committed && fileState.ErrorInfo is null)
         {
             projection = fileState.Projection!;
@@ -343,10 +343,10 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
         IReadOnlyRecordIndexState<TKey, TProjection> record,
         [MaybeNullWhen(false)] out IndexedFile<TProjection> file)
     {
-        var fileState = record.GetCurrentFileState();
+        var fileState = record.CurrentFile;
         if (fileState.Status != FileIndexStatus.Reserved)
         {
-            file = new(fileState.Projection, fileState.ErrorInfo, record.CurrentFileName);
+            file = new(fileState.Projection, fileState.ErrorInfo, fileState.FileName);
             return true;
         }
 

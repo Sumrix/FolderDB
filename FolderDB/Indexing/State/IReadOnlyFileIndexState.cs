@@ -9,6 +9,8 @@ internal interface IReadOnlyFileIndexState<TKey, TProjection>
 {
     IReadOnlyRecordIndexState<TKey, TProjection> Record { get; }
 
+    string FileName { get; }
+
     FileIndexStatus Status { get; }
 
     FileErrorInfo? ErrorInfo { get; }
