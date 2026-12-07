@@ -241,12 +241,13 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
 
     private static FileStream CreateReadStream(string path)
     {
+        // Buffer size measurements: benchmarks/ReadBufferBenchmark/README.md.
         return new FileStream(
             path,
             FileMode.Open,
             FileAccess.Read,
             FileShare.Read | FileShare.Delete,
-            bufferSize: 64 * 1024,
+            bufferSize: OperatingSystem.IsWindows() ? 4096 : 0,
             useAsync: true);
     }
 }

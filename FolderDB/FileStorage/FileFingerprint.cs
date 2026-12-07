@@ -2,7 +2,6 @@ using System;
 
 namespace FolderDB.FileStorage;
 
-// TODO: Check if there are any benefits of being a struct vs class here.
 /// <summary>
 /// Represents the meaningful observed state of a file.
 /// </summary>

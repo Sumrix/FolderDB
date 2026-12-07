@@ -20,7 +20,7 @@ namespace FolderDB;
 /// <param name="FileName">
 /// The name of the file in the collection directory.
 /// </param>
-public sealed record IndexedFile<TProjection>(
+public readonly record struct IndexedFile<TProjection>(
     TProjection? Projection,
     FileErrorInfo? ErrorInfo,
     string FileName);

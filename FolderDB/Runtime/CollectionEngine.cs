@@ -350,7 +350,7 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
             return true;
         }
 
-        file = null;
+        file = default;
         return false;
     }
 }
