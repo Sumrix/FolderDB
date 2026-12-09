@@ -83,7 +83,7 @@ internal sealed class RetryFileStore : IFileStore
             cancellationToken);
     }
 
-    public FileFingerprint GetFileFingerprint(string path)
+    public FileFingerprintResult GetFileFingerprint(string path)
     {
         return _inner.GetFileFingerprint(path);
     }

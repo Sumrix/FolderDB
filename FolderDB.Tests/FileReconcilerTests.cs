@@ -90,7 +90,7 @@ public class FileReconcilerTests
         await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
         var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "first"));
         var replacement = await TestFiles.ToJsonAsync(new TestRecord("id-1", "second"), schemaVersion: null);
-        var firstFingerprint = new FileStore().GetFileFingerprint(path);
+        var firstFingerprint = GetFingerprint(path);
         scriptedStore.EnqueueFingerprintResult(path, firstFingerprint);
         scriptedStore.EnqueueFingerprintResult(path, () => ReplaceFile(path, replacement));
 
@@ -99,7 +99,7 @@ public class FileReconcilerTests
         result.Should().Be(RetryDecision.Complete);
         var state = harness.Index.Records["id-1"].CurrentFile;
         state.Projection.Should().Be("second");
-        state.Fingerprint.Should().Be(new FileStore().GetFileFingerprint(path));
+        state.Fingerprint.Should().Be(GetFingerprint(path));
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class FileReconcilerTests
         await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
         var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "first"));
         var replacement = await TestFiles.ToJsonAsync(new TestRecord("id-2", "second"), schemaVersion: null);
-        var firstFingerprint = new FileStore().GetFileFingerprint(path);
+        var firstFingerprint = GetFingerprint(path);
         scriptedStore.EnqueueFingerprintResult(path, firstFingerprint);
         scriptedStore.EnqueueFingerprintResult(path, () => ReplaceFile(path, replacement));
 
@@ -182,6 +182,50 @@ public class FileReconcilerTests
     }
 
     [Fact]
+    public async Task ReconcileAsync_IndexedFileFingerprintFails_StoresErrorAndKeepsLastState()
+    {
+        var scriptedStore = new ScriptedFileStore(new FileStore());
+        await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "value"));
+        await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
+        var indexedFingerprint = harness.Index.Records["id-1"].CurrentFile.Fingerprint;
+
+        scriptedStore.EnqueueFingerprintError(path, new UnauthorizedAccessException("first pass"));
+        scriptedStore.EnqueueFingerprintError(path, new UnauthorizedAccessException("second pass"));
+        var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
+
+        result.Should().Be(RetryDecision.Complete);
+        var state = harness.Index.Records["id-1"].CurrentFile;
+        state.ErrorInfo.Should().NotBeNull();
+        state.ErrorInfo!.Reason.Should().Be(FileErrorReason.Unavailable);
+        state.Projection.Should().Be("value");
+        state.Fingerprint.Should().Be(indexedFingerprint);
+    }
+
+    // The first pass reads the changed file, the second pass cannot observe it. The decision of the
+    // second pass rests on its own observation, so the first pass read never reaches the index.
+    [Fact]
+    public async Task ReconcileAsync_FingerprintFailsAfterFirstRead_DoesNotIndexCachedRead()
+    {
+        var scriptedStore = new ScriptedFileStore(new FileStore());
+        await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
+        var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "first"));
+        await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
+        var indexedFingerprint = harness.Index.Records["id-1"].CurrentFile.Fingerprint;
+
+        await harness.WriteAsync("record.json", new TestRecord("id-1", "second"));
+        scriptedStore.EnqueueFingerprintResult(path, GetFingerprint(path));
+        scriptedStore.EnqueueFingerprintError(path, new UnauthorizedAccessException("second pass"));
+        var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
+
+        result.Should().Be(RetryDecision.Complete);
+        var state = harness.Index.Records["id-1"].CurrentFile;
+        state.ErrorInfo.Should().NotBeNull();
+        state.Projection.Should().Be("first");
+        state.Fingerprint.Should().Be(indexedFingerprint);
+    }
+
+    [Fact]
     public async Task ReconcileAsync_LegacyCurrentFile_UpdatesFileAndIndexedPhysicalState()
     {
         await using var harness = await Harness.CreateVersionedAsync();
@@ -197,7 +241,7 @@ public class FileReconcilerTests
 
         var state = harness.Index.Records["id-1"].CurrentFile;
         state.SchemaVersion.Should().Be(1);
-        state.Fingerprint.Should().Be(new FileStore().GetFileFingerprint(path));
+        state.Fingerprint.Should().Be(GetFingerprint(path));
     }
 
     [Fact]
@@ -263,7 +307,7 @@ public class FileReconcilerTests
         var state = record.CurrentFile;
         state.ErrorInfo.Should().BeNull();
         state.SchemaVersion.Should().Be(1);
-        state.Fingerprint.Should().Be(new FileStore().GetFileFingerprint(currentPath));
+        state.Fingerprint.Should().Be(GetFingerprint(currentPath));
     }
 
     [Fact]
@@ -327,10 +371,15 @@ public class FileReconcilerTests
         (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Should().Contain("LegacyValue");
     }
 
+    private static FileFingerprint GetFingerprint(string path)
+    {
+        return new FileStore().GetFileFingerprint(path).Fingerprint!.Value;
+    }
+
     private static FileFingerprint ReplaceFile(string path, string json)
     {
         File.WriteAllText(path, json);
-        return new FileStore().GetFileFingerprint(path);
+        return GetFingerprint(path);
     }
 
     private sealed class Harness : IAsyncDisposable

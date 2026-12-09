@@ -9,17 +9,17 @@ internal class FileUpdateDecisionMaker<TKey, TRecord, TProjection>(int currentSc
 {
     public FileUpdateIntent MakePreReadIntent(
         string fileName,
-        FileFingerprint fileFingerprint,
+        FileFingerprintResult fingerprintResult,
         IReadOnlyFileIndexState<TKey, TProjection>? indexedState)
     {
-        if (!fileFingerprint.Exists)
+        if (!fingerprintResult.IsSuccess || !fingerprintResult.Fingerprint.Value.Exists)
         {
             return FileUpdateIntent.DoNothing;
         }
 
         if (indexedState is null ||
             indexedState.ErrorInfo is not null ||
-            indexedState.Fingerprint != fileFingerprint)
+            indexedState.Fingerprint != fingerprintResult.Fingerprint.Value)
         {
             return FileUpdateIntent.ReadFile;
         }

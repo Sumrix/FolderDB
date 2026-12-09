@@ -341,7 +341,7 @@ public class StoreOperationProcessorTests
         using (var scope = await harness.Index.EnterSharedScopeAsync(TestContext.Current.CancellationToken))
         using (var recordScope = await scope.LockRecordAsync("id-1", TestContext.Current.CancellationToken))
         {
-            var fp = new FileStore().GetFileFingerprint(extraPath);
+            var fp = new FileStore().GetFileFingerprint(extraPath).Fingerprint!.Value;
             var upsertResult = recordScope.Upsert(extraFileName, fp, 1, new TestRecord("id-1", "extra"));
             Assert.NotEqual(IndexOperationResult.BlockedByAnotherKey, upsertResult);
         }
@@ -544,7 +544,7 @@ public class StoreOperationProcessorTests
                 ? inner.ReadAsync(path, parseAction, cancellationToken)
                 : Task.FromResult(new FileReadResult<T>(
                     default,
-                    inner.GetFileFingerprint(path),
+                    inner.GetFileFingerprint(path).Fingerprint,
                     ToFileError(ex)));
         }
 
@@ -556,7 +556,7 @@ public class StoreOperationProcessorTests
                 : Task.FromResult(new FileDeleteResult(ToFileError(ex)));
         }
 
-        public FileFingerprint GetFileFingerprint(string path)
+        public FileFingerprintResult GetFileFingerprint(string path)
             => inner.GetFileFingerprint(path);
 
         private static FileErrorPersistence ToPersistence(Exception ex)

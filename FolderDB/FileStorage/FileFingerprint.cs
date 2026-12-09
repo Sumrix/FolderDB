@@ -13,8 +13,7 @@ namespace FolderDB.FileStorage;
 /// </para>
 /// <para>
 /// When <see cref="Exists"/> is <see langword="false"/>, both <see cref="LastWriteUtc"/> and
-/// <see cref="Length"/> are <see langword="null"/>. A file that cannot be examined is reported as
-/// not existing.
+/// <see cref="Length"/> are <see langword="null"/>.
 /// </para>
 /// </remarks>
 /// <param name="LastWriteUtc">

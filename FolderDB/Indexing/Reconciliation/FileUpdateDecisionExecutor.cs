@@ -14,7 +14,7 @@ internal class FileUpdateDecisionExecutor<TKey, TRecord, TProjection>(
 {
     public async Task<OperationResult> ExecuteAsync(
         FileUpdateDecision decision,
-        FileReadResult<RecordReadResult<TRecord>> readResult,
+        TRecord record,
         RecordScope<TKey, TRecord, TProjection> fileRecordScope,
         CancellationToken cancellationToken)
     {
@@ -28,6 +28,6 @@ internal class FileUpdateDecisionExecutor<TKey, TRecord, TProjection>(
             throw new ArgumentOutOfRangeException(nameof(decision), decision, null);
         }
 
-        return await writer.UpsertAsync(fileRecordScope, readResult.Value.Record, cancellationToken);
+        return await writer.UpsertAsync(fileRecordScope, record, cancellationToken);
     }
 }

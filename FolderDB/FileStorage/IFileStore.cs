@@ -63,6 +63,6 @@ public interface IFileStore
     /// Gets the fingerprint of a file.
     /// </summary>
     /// <param name="path">The path of the file.</param>
-    /// <returns>The fingerprint of the file.</returns>
-    FileFingerprint GetFileFingerprint(string path);
+    /// <returns>The outcome of the fingerprint operation.</returns>
+    FileFingerprintResult GetFileFingerprint(string path);
 }

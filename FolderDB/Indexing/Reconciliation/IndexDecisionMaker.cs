@@ -19,9 +19,18 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
     }
 
     public FileReconciliationDecision MakePreReadDecision(
-        FileFingerprint fileFingerprint,
+        FileFingerprintResult fingerprintResult,
         IReadOnlyFileIndexState<TKey, TProjection>? indexedState)
     {
+        if (!fingerprintResult.IsSuccess)
+        {
+            return indexedState is null ||
+                   indexedState.ErrorInfo == fingerprintResult.Error.ToErrorInfo()
+                ? FileReconciliationDecision.Skip
+                : FileReconciliationDecision.UpdateError;
+        }
+
+        var fileFingerprint = fingerprintResult.Fingerprint.Value;
         if (!fileFingerprint.Exists)
         {
             return indexedState is null
@@ -44,7 +53,16 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
         FileReadResult<RecordReadResult<TRecord>> readResult,
         IReadOnlyFileIndexState<TKey, TProjection>? indexedState)
     {
-        if (!readResult.Fingerprint.Exists)
+        // ReadFile returns no fingerprint only together with its error.
+        if (readResult.Fingerprint is not { } fileFingerprint)
+        {
+            return indexedState is null ||
+                   indexedState.ErrorInfo == readResult.Error!.ToErrorInfo()
+                ? FileReconciliationDecision.Skip
+                : FileReconciliationDecision.UpdateError;
+        }
+
+        if (!fileFingerprint.Exists)
         {
             return indexedState is null
                 ? FileReconciliationDecision.Skip
@@ -62,14 +80,14 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
         {
             if (indexedState.ErrorInfo is null)
             {
-                return FileReconciliationDecision.UpsertReadError;
+                return FileReconciliationDecision.UpdateError;
             }
 
             var fileError = readResult.Error.ToErrorInfo();
-            return indexedState.Fingerprint == readResult.Fingerprint &&
+            return indexedState.Fingerprint == fileFingerprint &&
                    indexedState.ErrorInfo == fileError
                 ? FileReconciliationDecision.Skip
-                : FileReconciliationDecision.UpsertReadError;
+                : FileReconciliationDecision.UpdateError;
         }
 
         var fileKey = _getKey(readResult.Value.Record);
@@ -79,7 +97,7 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
         }
 
         return indexedState.ErrorInfo is not null ||
-               indexedState.Fingerprint != readResult.Fingerprint ||
+               indexedState.Fingerprint != fileFingerprint ||
                indexedState.SchemaVersion != readResult.Value.SourceSchemaVersion
             ? FileReconciliationDecision.UpsertRecord
             : FileReconciliationDecision.Skip;

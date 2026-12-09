@@ -121,33 +121,25 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
         int? schemaVersion,
         TRecord record)
     {
-        return Upsert(key, fileName, fingerprint, schemaVersion, record, null);
-    }
-
-    public IndexOperationResult Upsert(TKey key, string fileName, FileFingerprint fingerprint, FileErrorInfo errorInfo)
-    {
-        return Upsert(key, fileName, fingerprint, null, null, errorInfo);
-    }
-
-    private IndexOperationResult Upsert(
-        TKey key,
-        string fileName,
-        FileFingerprint fingerprint,
-        int? schemaVersion,
-        TRecord? record,
-        FileErrorInfo? errorInfo)
-    {
         using var _ = _logger.BeginMethodScope();
 
         var recordState = GetOrCreateRecord(key, out var recordIsNew);
         if (!recordIsNew && recordState.Files.TryGetValue(fileName, out var ownedFile))
         {
-            return UpdateExistingFile(key, fileName, fingerprint, schemaVersion, record, errorInfo, ownedFile);
+            return UpdateExistingFile(key, fileName, fingerprint, schemaVersion, record, null, ownedFile);
         }
 
         var newFile = new FileIndexEntry<TKey, TProjection>
         {
-            State = CreateFileState(recordState, fileName, fingerprint, schemaVersion, record, errorInfo)
+            State = new FileIndexState<TKey, TProjection>
+            {
+                Record = recordState,
+                FileName = fileName,
+                Status = FileIndexStatus.Committed,
+                Projection = _context.CreateProjection(record),
+                Fingerprint = fingerprint,
+                SchemaVersion = schemaVersion
+            }
         };
         var file = _indexState.Files.GetOrAdd(fileName, newFile);
         var fileState = file.State;
@@ -176,6 +168,21 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
         _logger.LogTrace("Upsert failed, file already exists with different key: key={Key} file=\"{File}\" existingKey={ExistingKey}",
             key, fileName, fileState.Record.Key);
         return IndexOperationResult.BlockedByAnotherKey;
+    }
+
+    /// <exception cref="InvalidOperationException">The key does not own an indexed state for the file.</exception>
+    public IndexOperationResult UpdateError(TKey key, string fileName, FileFingerprint? fingerprint, FileErrorInfo errorInfo)
+    {
+        using var _ = _logger.BeginMethodScope();
+
+        if (!_indexState.Records.TryGetValue(key, out var recordState) ||
+            !recordState.Files.TryGetValue(fileName, out var file))
+        {
+            throw new InvalidOperationException(
+                $"Error update requires a file state owned by the key: key={key} file=\"{fileName}\"");
+        }
+
+        return UpdateExistingFile(key, fileName, fingerprint ?? file.State.Fingerprint, null, null, errorInfo, file);
     }
 
     public bool TryReserveFileName(TKey key, string fileName)
@@ -330,36 +337,6 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
 
         isNew = true;
         return new RecordIndexState<TKey, TProjection> { Key = key };
-    }
-
-    private FileIndexState<TKey, TProjection> CreateFileState(
-        RecordIndexState<TKey, TProjection> recordState,
-        string fileName,
-        FileFingerprint fingerprint,
-        int? schemaVersion,
-        TRecord? record,
-        FileErrorInfo? errorInfo)
-    {
-        return record != null
-            ? new FileIndexState<TKey, TProjection>
-            {
-                Record = recordState,
-                FileName = fileName,
-                Status = FileIndexStatus.Committed,
-                Projection = _context.CreateProjection(record),
-                Fingerprint = fingerprint,
-                SchemaVersion = schemaVersion
-            }
-            : new FileIndexState<TKey, TProjection>
-            {
-                Record = recordState,
-                FileName = fileName,
-                Status = FileIndexStatus.Committed,
-                ErrorInfo = errorInfo,
-                Projection = default,
-                Fingerprint = fingerprint,
-                SchemaVersion = null
-            };
     }
 
     private IndexOperationResult UpdateExistingFile(

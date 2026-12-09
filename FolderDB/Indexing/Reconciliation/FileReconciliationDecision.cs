@@ -25,8 +25,8 @@ internal readonly record struct FileReconciliationDecision
     public static readonly FileReconciliationDecision UpsertRecord =
         new(IndexMutation.None, IndexMutation.UpsertRecord);
 
-    public static readonly FileReconciliationDecision UpsertReadError =
-        new(IndexMutation.UpsertReadError, IndexMutation.None);
+    public static readonly FileReconciliationDecision UpdateError =
+        new(IndexMutation.UpdateError, IndexMutation.None);
 
     public static readonly FileReconciliationDecision DeleteThenUpsertRecord =
         new(IndexMutation.Delete, IndexMutation.UpsertRecord);

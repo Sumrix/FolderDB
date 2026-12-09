@@ -12,8 +12,9 @@ internal class IndexDecisionExecutor<TKey, TRecord, TProjection>
     public IndexDecisionExecutionResult Execute(
         IndexMutation mutation,
         string fileName,
-        FileFingerprint fingerprint,
-        FileReadResult<RecordReadResult<TRecord>> readResult,
+        FileFingerprint? fingerprint,
+        FileError? error,
+        RecordReadResult<TRecord>? content,
         RecordScope<TKey, TRecord, TProjection>? scope)
     {
         IndexOperationResult result;
@@ -31,9 +32,9 @@ internal class IndexDecisionExecutor<TKey, TRecord, TProjection>
             case IndexMutation.UpsertRecord:
                 result = scope!.Upsert(
                     fileName,
-                    fingerprint,
-                    readResult.Value.SourceSchemaVersion,
-                    readResult.Value.Record);
+                    fingerprint!.Value,
+                    content!.Value.SourceSchemaVersion,
+                    content.Value.Record);
                 return result switch
                 {
                     IndexOperationResult.Applied => IndexDecisionExecutionResult.Applied,
@@ -43,10 +44,10 @@ internal class IndexDecisionExecutor<TKey, TRecord, TProjection>
                     _ => throw new ArgumentOutOfRangeException(nameof(result), result, null)
                 };
 
-            case IndexMutation.UpsertReadError:
-                result = scope!.Upsert(fileName, fingerprint, readResult.Error!.ToErrorInfo());
+            case IndexMutation.UpdateError:
+                result = scope!.UpdateError(fileName, fingerprint, error!.ToErrorInfo());
                 return result != IndexOperationResult.Applied
-                    ? throw new InvalidOperationException("Error upsert operation did not apply successfully.")
+                    ? throw new InvalidOperationException("Error update operation did not apply successfully.")
                     : IndexDecisionExecutionResult.Applied;
 
             default:

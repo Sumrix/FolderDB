@@ -14,7 +14,7 @@ namespace FolderDB.FileStorage;
 /// <param name="Error">The error that occurred, or <see langword="null"/> if no error occurred.</param>
 public readonly record struct FileReadResult<T>(
     T? Value,
-    FileFingerprint Fingerprint,
+    FileFingerprint? Fingerprint,
     FileError? Error = null) : IFileOperationResult
 {
     /// <summary>
@@ -33,5 +33,5 @@ public readonly record struct FileReadResult<T>(
     /// <see langword="true"/> if the file exists and was read without an error; otherwise, <see langword="false"/>.
     /// </returns>
     [MemberNotNullWhen(true, nameof(Value))]
-    public bool IsSuccess => Error is null && Fingerprint.Exists;
+    public bool IsSuccess => Error is null && Fingerprint?.Exists == true;
 }

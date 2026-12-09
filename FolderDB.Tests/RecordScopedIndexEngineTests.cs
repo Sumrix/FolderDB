@@ -122,7 +122,8 @@ public class RecordScopedIndexEngineTests : IDisposable
             new InvalidDataException("broken"));
 
         engine.Upsert("id-1", "committed.json", older, 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
-        engine.Upsert("id-1", "invalid.json", newer, errorInfo).Should().Be(IndexOperationResult.Applied);
+        engine.Upsert("id-1", "invalid.json", older, 1, new TestRecord("id-1", "value")).Should().Be(IndexOperationResult.Applied);
+        engine.UpdateError("id-1", "invalid.json", newer, errorInfo).Should().Be(IndexOperationResult.Applied);
 
         engine.Records["id-1"].CurrentFile.FileName.Should().Be("committed.json");
 
@@ -209,7 +210,7 @@ public class RecordScopedIndexEngineTests : IDisposable
     }
 
     [Fact]
-    public async Task UpsertError_WhenCommittedFileBecomesErrorInfo_KeepsLastProjection()
+    public async Task UpdateError_WhenCommittedFileBecomesErrorInfo_KeepsLastProjection()
     {
         await using var engine = await RecordScopedIndexEngine<string, TestRecord, string>.LoadAsync(
             _path,
@@ -224,7 +225,7 @@ public class RecordScopedIndexEngineTests : IDisposable
             new IOException("locked"));
 
         engine.Upsert("id-1", "file-a.json", fingerprint, 1, new TestRecord("id-1", "first")).Should().Be(IndexOperationResult.Applied);
-        engine.Upsert("id-1", "file-a.json", fingerprint, errorInfo).Should().Be(IndexOperationResult.Applied);
+        engine.UpdateError("id-1", "file-a.json", fingerprint, errorInfo).Should().Be(IndexOperationResult.Applied);
 
         engine.Files["file-a.json"].Projection.Should().Be("first"); 
         

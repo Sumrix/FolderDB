@@ -11,7 +11,7 @@ namespace FolderDB.Tests.TestSupport;
 internal sealed class ScriptedFileStore : IFileStore
 {
     private readonly IFileStore _inner;
-    private readonly Dictionary<string, Queue<Func<FileFingerprint>>> _fingerprintResults =
+    private readonly Dictionary<string, Queue<Func<FileFingerprintResult>>> _fingerprintResults =
         new(PathHelper.OSDependedPathComparer);
     private readonly Dictionary<string, Queue<Func<FileReadFailureResult>>> _readFailureResults =
         new(PathHelper.OSDependedPathComparer);
@@ -30,8 +30,26 @@ internal sealed class ScriptedFileStore : IFileStore
 
     public void EnqueueFingerprintResult(string path, Func<FileFingerprint> resultFactory)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(resultFactory);
+
+        AddFingerprintResult(path, () => new FileFingerprintResult(resultFactory()));
+    }
+
+    // FileStore reports every fingerprint failure as a persistent unavailable error.
+    public void EnqueueFingerprintError(string path, Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+
+        AddFingerprintResult(
+            path,
+            () => new FileFingerprintResult(
+                null,
+                new FileError(FileErrorReason.Unavailable, FileErrorPersistence.Persistent, exception)));
+    }
+
+    private void AddFingerprintResult(string path, Func<FileFingerprintResult> resultFactory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         if (!_fingerprintResults.TryGetValue(path, out var results))
         {
@@ -52,13 +70,13 @@ internal sealed class ScriptedFileStore : IFileStore
         FileErrorPersistence persistence,
         Exception? exception = null)
     {
-        EnqueueReadAccessResult(path, persistence, _inner.GetFileFingerprint(path), exception);
+        EnqueueReadAccessResult(path, persistence, _inner.GetFileFingerprint(path).Fingerprint, exception);
     }
 
     public void EnqueueReadAccessResult(
         string path,
         FileErrorPersistence persistence,
-        FileFingerprint fingerprint,
+        FileFingerprint? fingerprint,
         Exception? exception = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -121,7 +139,7 @@ internal sealed class ScriptedFileStore : IFileStore
         return _inner.DeleteAsync(path, cancellationToken);
     }
 
-    public FileFingerprint GetFileFingerprint(string path)
+    public FileFingerprintResult GetFileFingerprint(string path)
     {
         if (_fingerprintResults.TryGetValue(path, out var scriptedResults) && scriptedResults.Count > 0)
         {
@@ -133,7 +151,7 @@ internal sealed class ScriptedFileStore : IFileStore
 
     private readonly record struct FileReadFailureResult(
         FileErrorPersistence Persistence,
-        FileFingerprint Fingerprint,
+        FileFingerprint? Fingerprint,
         Exception? Exception);
 
     private static FileError? CreateError(FileErrorPersistence persistence, Exception? exception)

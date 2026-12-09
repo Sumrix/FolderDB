@@ -38,9 +38,9 @@ internal class RecordScope<TKey, TRecord, TProjection>(
         return engine.Upsert(Key, fileName, fingerprint, schemaVersion, record);
     }
 
-    public IndexOperationResult Upsert(string fileName, FileFingerprint fingerprint, FileErrorInfo errorInfo)
+    public IndexOperationResult UpdateError(string fileName, FileFingerprint? fingerprint, FileErrorInfo errorInfo)
     {
-        return engine.Upsert(Key, fileName, fingerprint, errorInfo);
+        return engine.UpdateError(Key, fileName, fingerprint, errorInfo);
     }
 
     public bool Delete()

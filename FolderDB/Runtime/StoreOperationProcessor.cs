@@ -126,7 +126,7 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
             return new ReadResult<TRecord>(null, readResult.Error, fileName);
         }
 
-        if (!readResult.Fingerprint.Exists)
+        if (!readResult.IsSuccess)
         {
             return new ReadResult<TRecord>(null, null, fileName);
         }

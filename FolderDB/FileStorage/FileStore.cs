@@ -67,10 +67,12 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
         }
         catch (Exception ex)
         {
-            var fingerprint = GetFileFingerprint(path);
-            if (!fingerprint.Exists)
+            var fingerprintResult = GetFileFingerprint(path);
+            var fingerprint = fingerprintResult.Fingerprint;
+
+            if (fingerprint != null && !fingerprint.Value.Exists)
             {
-                return new FileReadResult<T>(default, fingerprint);
+                return new FileReadResult<T>(default, fingerprint.Value);
             }
 
             if (ex is IOException ioEx && IoErrorCodes.IsTransient(ioEx))
@@ -128,7 +130,11 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
                 }
             }
 
-            var fp = GetFileFingerprint(tempPath);
+            var fingerprintResult = GetFileFingerprint(tempPath);
+            if (!fingerprintResult.IsSuccess)
+            {
+                return new FileWriteResult(null, fingerprintResult.Error);
+            }
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -146,7 +152,7 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
                     new FileError(FileErrorReason.Unavailable, FileErrorPersistence.Transient, ex));
             }
 
-            return new FileWriteResult(fp);
+            return new FileWriteResult(fingerprintResult.Fingerprint);
         }
         catch (OperationCanceledException)
         {
@@ -205,18 +211,24 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
     }
 
     /// <inheritdoc/>
-    public FileFingerprint GetFileFingerprint(string path)
+    public FileFingerprintResult GetFileFingerprint(string path)
     {
         try
         {
             var info = new FileInfo(path);
-            return !info.Exists
-                ? new FileFingerprint(null, null, false)
-                : new FileFingerprint(info.LastWriteTimeUtc, info.Length, true);
+            return new FileFingerprintResult(new FileFingerprint(info.LastWriteTimeUtc, info.Length, true));
         }
-        catch
+        // DirectoryNotFoundException cannot happen
+        catch (FileNotFoundException)
         {
-            return new FileFingerprint(null, null, false);
+            return new FileFingerprintResult(new FileFingerprint(null, null, false));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Fingerprint failed: path=\"{Path}\"", path);
+            return new FileFingerprintResult(
+                null,
+                new FileError(FileErrorReason.Unavailable, FileErrorPersistence.Persistent, ex));
         }
     }
 

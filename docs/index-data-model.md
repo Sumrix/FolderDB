@@ -39,7 +39,7 @@ The following mutations update path state:
 | Mutation | Effect |
 | --- | --- |
 | `UpsertRecord` | Sets `Status` to `Committed`; sets `Projection`, `Fingerprint`, and `SchemaVersion` from a successful read; clears `ErrorInfo`. |
-| `UpsertError` | Sets `Status` to `Committed`; sets `Fingerprint` from the failed observation and sets `ErrorInfo`; `Projection` and `SchemaVersion` keep their last known-good values. |
+| `UpdateError` | Updates only an existing path state, so it never adds a path. Sets `Status` to `Committed`; sets `Fingerprint` from the failed observation when it has one, and sets `ErrorInfo`; `Projection` and `SchemaVersion` keep their last known-good values. |
 | `ReserveFileName` | Adds a `Reserved` state associated with a known record before an API file write. |
 | `CommitReservedFileName` | Converts a reservation into committed record state after a successful write. |
 

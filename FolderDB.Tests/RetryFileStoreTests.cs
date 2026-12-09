@@ -101,7 +101,7 @@ public class RetryFileStoreTests
                     : new FileDeleteResult());
         }
 
-        public FileFingerprint GetFileFingerprint(string path)
+        public FileFingerprintResult GetFileFingerprint(string path)
         {
             return default;
         }
