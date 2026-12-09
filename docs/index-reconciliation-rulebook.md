@@ -64,7 +64,6 @@ The algorithm compares the observed file and indexed state using these inputs:
 | Fingerprint relation | Do the observed and indexed fingerprints match? |
 | Schema relation | Do the observed and indexed schema versions match? |
 | Error relation | Do the observed and indexed errors match? |
-| Format validity | Does the file extension match the schema version format of the indexed schema version? |
 
 From the available inputs, the index reconciliation algorithm produces one of these decisions. A decision mutates at most two keys, so it is described as two parts: the `indexedKey` part mutates the key the path is currently attached to in the index, and the `diskKey` part mutates the key read from the file.
 
@@ -94,7 +93,7 @@ The file update algorithm produces one of these decisions:
 
 The index determines what records the database exposes to its users. A wrong decision can hide a valid record, retain a deleted record, attach a file to the wrong key, or replace useful state with an error. User data is the most important part of the database, so the decision process must explicitly cover every relevant situation.
 
-The direct approach would be one truth table with every combination of every input. With `N` independent binary inputs, that table has `2^N` rows and `N` input columns. For the nine modeled inputs in this rulebook, that starts with `2^9 = 512` rows. Such a table is difficult to review and mostly consists of duplicate or impossible situations. For example, the relation between file and indexed keys is unavailable when either side has no key.
+The direct approach would be one truth table with every combination of every input. With `N` independent binary inputs, that table has `2^N` rows and `N` input columns. For the eight modeled inputs in this rulebook, that starts with `2^8 = 256` rows. Such a table is difficult to review and mostly consists of duplicate or impossible situations. For example, the relation between file and indexed keys is unavailable when either side has no key.
 
 Instead, the rulebook uses a series of connected tables. Each table fixes some inputs, disables inputs that are no longer meaningful, and delegates the remaining cases to a smaller table. These tables form a decision tree. The tree is shorter than the full truth table while still making the complete reachable decision space reviewable.
 
@@ -106,7 +105,7 @@ Instead, the rulebook uses a series of connected tables. Each table fixes some i
 pre-read decision tree -> ReadFile, only when required -> post-read decision tree
 ```
 
-The most important hot path is an existing readable indexed file whose fingerprint has not changed, whose file extension still matches its schema version format, and which does not require a file format update. Reading file attributes for `GetFingerprint` is nearly instantaneous compared with reading and decoding the file. In that case, the pre-read trees return `Skip` and `DoNothing`, avoiding `ReadFile` entirely.
+The most important hot path is an existing readable indexed file whose fingerprint has not changed and which does not require a file format update. Reading file attributes for `GetFingerprint` is nearly instantaneous compared with reading and decoding the file. In that case, the pre-read trees return `Skip` and `DoNothing`, avoiding `ReadFile` entirely.
 
 The two trees are different because they operate on different available data. Before `ReadFile`, the file key, file error, and complete post-read fingerprint are not available. After `ReadFile`, the algorithm can compare the complete observed file state with the index.
 
@@ -195,12 +194,11 @@ Meanings:
 | `RF` | Relation Fingerprint | `same`, `different` | Relation between observed fingerprint and indexed fingerprint. |
 | `RS` | Schema Relation | `same`, `different` | Relation between observed on-disk schema version and indexed schema version. |
 | `RE` | Relation Error | `same`, `different` | Relation between observed error and indexed error. |
-| `VF` | Valid Format | `0`, `1` | The file extension matches the schema version format of the indexed schema version. |
 
 Sets:
 
 ```text
-U = {PF, PS, EF, ES, RK, RF, RS, RE, VF}
+U = {PF, PS, EF, ES, RK, RF, RS, RE}
 ```
 
 Notation:
@@ -223,42 +221,38 @@ Available = U - Fixed - Disabled - Disables
 
 | Values | Disables |
 | --- | --- |
-| `PF=0` | `{EF, RK, RF, RS, RE, VF}` |
-| `PS=0` | `{ES, RK, RF, RS, RE, VF}` |
+| `PF=0` | `{EF, RK, RF, RS, RE}` |
+| `PS=0` | `{ES, RK, RF, RS, RE}` |
 | `EF=1` | `{RK, RS}` |
 | `EF=0` | `{RE}` |
 | `ES=0` | `{RE}` |
-| `ES=1` | `{VF}` |
-| `RF=different` | `{VF}` |
-
-ES=1 and RF=different disable VF because the indexed schema version may no longer describe the file: it comes from the last successful read. In both cases the file is read anyway, and ReadFile reports a file that is not in its schema version format as an error.
 
 ### Pre-Read Decision
 
 The executable reconciliation algorithm starts with the pre-read decision. It may decide early when the decision does not require file contents.
 
-Before `ReadFile`, the algorithm can only observe file presence and fingerprint through `GetFingerprint`, and indexed state through `GetState`. The observed file kind, observed file key, and observed on-disk schema version are not available yet, so `EF`, `RK`, and `RS` are disabled. Because `RE` compares observed and indexed errors, it is unavailable without the observed file error. `VF` needs only the path and the indexed state, so it is available before the read.
+Before `ReadFile`, the algorithm can only observe file presence and fingerprint through `GetFingerprint`, and indexed state through `GetState`. The observed file kind, observed file key, and observed on-disk schema version are not available yet, so `EF`, `RK`, and `RS` are disabled. Because `RE` compares observed and indexed errors, it is unavailable without the observed file error.
 
 #### Table 1.1. Presence
 
 ```text
 Fixed = {}
 Disabled = {EF, RK, RS, RE}
-Available = {PF, PS, ES, RF, VF}
+Available = {PF, PS, ES, RF}
 ```
 
 | PF | PS | Disables | Available | Decision | Reason |
 | --- | --- | --- | --- | --- | --- |
-| 0 | 0 | `{ES, RF, VF}` | `{}` | `Skip` | The file and indexed state are absent before read: current. |
-| 0 | 1 | `{RF, VF}` | `{ES}` | [Table 1.2](#table-12-missing-file) | |
-| 1 | 0 | `{ES, RF, VF}` | `{}` | `ReadFile`, then [Post-Read Decision](#post-read-decision) | The file is new to the index and must be read before it can be indexed. |
-| 1 | 1 | `{}` | `{ES, RF, VF}` | [Table 1.3](#table-13-existing-file) | |
+| 0 | 0 | `{ES, RF}` | `{}` | `Skip` | The file and indexed state are absent before read: current. |
+| 0 | 1 | `{RF}` | `{ES}` | [Table 1.2](#table-12-missing-file) | |
+| 1 | 0 | `{ES, RF}` | `{}` | `ReadFile`, then [Post-Read Decision](#post-read-decision) | The file is new to the index and must be read before it can be indexed. |
+| 1 | 1 | `{}` | `{ES, RF}` | [Table 1.3](#table-13-existing-file) | |
 
 #### Table 1.2. Missing File
 
 ```text
 Fixed = {PF=0, PS=1}
-Disabled = {EF, RK, RF, RS, RE, VF}
+Disabled = {EF, RK, RF, RS, RE}
 Available = {ES}
 ```
 
@@ -274,42 +268,27 @@ The file is absent on disk, so its indexed state must be deleted.
 ```text
 Fixed = {PF=1, PS=1}
 Disabled = {EF, RK, RS, RE}
-Available = {ES, RF, VF}
+Available = {ES, RF}
 ```
 
 | ES | RF | Disables | Available | Decision | Reason |
 | --- | --- | --- | --- | --- | --- |
-| 0 | same | `{}` | `{VF}` | [Table 1.4](#table-14-indexed-record-format) | |
-| 0 | different | `{VF}` | `{}` | `ReadFile`, then [Post-Read Decision](#post-read-decision) | The record-like indexed state may be stale. |
-| 1 | same | `{VF}` | `{}` | `ReadFile`, then [Post-Read Decision](#post-read-decision) | A readable file with the same fingerprint still requires `UpsertRecord` to recover from indexed error state. |
-| 1 | different | `{VF}` | `{}` | `ReadFile`, then [Post-Read Decision](#post-read-decision) | The indexed error state may be stale. |
-
-#### Table 1.4. Indexed Record Format
-
-```text
-Fixed = {PF=1, PS=1, ES=0, RF=same}
-Disabled = {EF, RK, RS, RE}
-Available = {VF}
-```
-
-| VF | Disables | Available | Decision | Reason |
-| --- | --- | --- | --- | --- |
-| 0 | `{}` | `{}` | `UpsertError` | The file is no longer in its schema version format, so it is invalid. The error follows from the path and the indexed state, so the file is not read. |
-| 1 | `{}` | `{}` | `Skip` | The indexed state is record-like, the pre-read fingerprint matches, and the file is still in its schema version format, so the file contents do not need to be read. |
+| 0 | same | `{}` | `{}` | `Skip` | The indexed state is record-like and the pre-read fingerprint matches, so the file contents do not need to be read. |
+| 0 | different | `{}` | `{}` | `ReadFile`, then [Post-Read Decision](#post-read-decision) | The record-like indexed state may be stale. |
+| 1 | same | `{}` | `{}` | `ReadFile`, then [Post-Read Decision](#post-read-decision) | A readable file with the same fingerprint still requires `UpsertRecord` to recover from indexed error state. |
+| 1 | different | `{}` | `{}` | `ReadFile`, then [Post-Read Decision](#post-read-decision) | The indexed error state may be stale. |
 
 #### Compact Pre-Read Decision Tree
 
 ```text
 GetFingerprint -> PF, pre-read file fingerprint
 GetState       -> PS, ES, indexed state
-Path           -> VF
 ├─ PF=0, PS=0 -> Skip
 ├─ PF=0, PS=1 -> Delete
 ├─ PF=1, PS=0 -> ReadFile -> Post-Read Decision
 └─ PF=1, PS=1
-   ├─ ES=0, RF=same, VF=1 -> Skip
-   ├─ ES=0, RF=same, VF=0 -> UpsertError
-   └─ otherwise           -> ReadFile -> Post-Read Decision
+   ├─ ES=0, RF=same -> Skip
+   └─ otherwise     -> ReadFile -> Post-Read Decision
 ```
 
 ### Post-Read Decision
@@ -318,13 +297,11 @@ The post-read decision starts when the pre-read decision returns `ReadFile`. It 
 
 Because `ReadFile` produces a new `{PresentFile, Fingerprint, SchemaVersion?}` observation, the post-read values of `PF` and `RF` are different observations from the values used in the pre-read decision.
 
-`VF` is disabled in every post-read table: `ReadFile` reports a file that is not in its schema version format as an error, so after the read the mismatch is already `EF=1`.
-
 #### Table 2.1. Presence
 
 ```text
 Fixed = {}
-Disabled = {VF}
+Disabled = {}
 Available = {PF, PS, EF, ES, RK, RF, RS, RE}
 ```
 
@@ -339,7 +316,7 @@ Available = {PF, PS, EF, ES, RK, RF, RS, RE}
 
 ```text
 Fixed = {PF=0, PS=1}
-Disabled = {EF, RK, RF, RS, RE, VF}
+Disabled = {EF, RK, RF, RS, RE}
 Available = {ES}
 ```
 
@@ -354,7 +331,7 @@ The file is absent on disk, so its indexed state must be deleted.
 
 ```text
 Fixed = {PF=1, PS=0}
-Disabled = {ES, RK, RF, RS, RE, VF}
+Disabled = {ES, RK, RF, RS, RE}
 Available = {EF}
 ```
 
@@ -367,7 +344,7 @@ Available = {EF}
 
 ```text
 Fixed = {PF=1, PS=1}
-Disabled = {VF}
+Disabled = {}
 Available = {EF, ES, RK, RF, RS, RE}
 ```
 
@@ -382,7 +359,7 @@ Available = {EF, ES, RK, RF, RS, RE}
 
 ```text
 Fixed = {PF=1, PS=1, EF=0, ES=0}
-Disabled = {RE, VF}
+Disabled = {RE}
 Available = {RK, RF, RS}
 ```
 
@@ -401,7 +378,7 @@ Available = {RK, RF, RS}
 
 ```text
 Fixed = {PF=1, PS=1, EF=0, ES=1}
-Disabled = {RE, VF}
+Disabled = {RE}
 Available = {RK, RF, RS}
 ```
 
@@ -422,7 +399,7 @@ The indexed error state can be recovered.
 
 ```text
 Fixed = {PF=1, PS=1, EF=1, ES=1}
-Disabled = {RK, RS, VF}
+Disabled = {RK, RS}
 Available = {RF, RE}
 ```
 
@@ -585,7 +562,7 @@ The file update trees use the inputs, availability rules, and observation bounda
 | `CF` | Current File | `0`, `1` | Whether the processed file name matches the record's `CurrentFileName`. |
 
 ```text
-M = (U - {VF}) ∪ {AS, CF}
+M = U ∪ {AS, CF}
   = {PF, PS, EF, ES, RK, RF, RS, RE, AS, CF}
 ```
 
@@ -953,7 +930,7 @@ MakeFileUpdateDecision(fileUpdateIntent, currentFile)
 | `IndexDecision` | empty part | Do not change the index. |
 | `IndexDecision` | `Delete` | Remove the path from the indexed key. |
 | `IndexDecision` | `UpsertRecord` | Add or refresh readable record state on the key read from the file. |
-| `IndexDecision` | `UpsertError` | Add or refresh error state on the indexed key: the read error, or the format error when the pre-read decision found `VF=0`. |
+| `IndexDecision` | `UpsertError` | Add or refresh read error state on the indexed key. |
 | `FileUpdateDecision` | `DoNothing` | Do not change the file. |
 | `FileUpdateDecision` | `UpdateFile` | Atomically write the decoded record in the current schema version format and reflect the successful write result in the index. |
 

@@ -34,8 +34,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             ? new(currentSchemaVersion)
             : null;
 
-    private readonly IndexDecisionExecutor<TKey, TRecord, TProjection> _indexDecisionExecutor =
-        new(recordStore);
+    private static readonly IndexDecisionExecutor<TKey, TRecord, TProjection> _indexDecisionExecutor = new();
 
     private readonly FileUpdateDecisionExecutor<TKey, TRecord, TProjection> _fileUpdateDecisionExecutor =
         new(writer);
@@ -223,7 +222,6 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             fileName,
             pass.Fingerprint,
             pass.ReadResult,
-            pass.IndexedState,
             indexedKeyScope);
 
         // Execute the disk key part of the index reconciliation decision and the FileUpdateIntent
@@ -241,7 +239,6 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             fileName,
             pass.Fingerprint,
             pass.ReadResult,
-            pass.IndexedState,
             diskKeyScope);
         if (diskKeyResult == IndexDecisionExecutionResult.KeyLockMismatch)
         {
@@ -307,12 +304,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
 
         LogObservedState(fingerprint, indexedState, fileName);
 
-        var validFormat = indexedState is not null &&
-                          string.Equals(
-                              Path.GetExtension(fileName),
-                              recordStore.GetExpectedFileExtension(indexedState.SchemaVersion),
-                              StringComparison.OrdinalIgnoreCase);
-        var indexDecision = _indexDecisionMaker.MakePreReadDecision(fingerprint, indexedState, validFormat);
+        var indexDecision = _indexDecisionMaker.MakePreReadDecision(fingerprint, indexedState);
         var fileUpdateIntent = _fileUpdateDecisionMaker?.MakePreReadIntent(fileName, fingerprint, indexedState);
 
         if (!indexDecision.RequiresRead && fileUpdateIntent != FileUpdateIntent.ReadFile)

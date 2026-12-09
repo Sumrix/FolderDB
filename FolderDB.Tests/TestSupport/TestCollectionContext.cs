@@ -66,7 +66,8 @@ internal static class TestCollectionContext
     public static JsonCollectionIndexPersistence<TKey, TProjection> CreateJsonIndexPersistence<TKey, TProjection>(
         JsonTypeInfo<TKey> keyTypeInfo,
         JsonTypeInfo<TProjection> projectionTypeInfo,
-        IEqualityComparer<TKey> keyEqualityComparer)
+        IEqualityComparer<TKey> keyEqualityComparer,
+        Func<string, int?, bool>? isInSchemaVersionFormat = null)
         where TKey : notnull
     {
         return new JsonCollectionIndexPersistence<TKey, TProjection>(
@@ -74,6 +75,7 @@ internal static class TestCollectionContext
             projectionTypeInfo,
             keyEqualityComparer,
             projectionVersion: 0,
+            isInSchemaVersionFormat ?? (static (_, _) => true),
             NullLoggerFactory.Instance.CreateLogger<JsonCollectionIndexPersistence<TKey, TProjection>>());
     }
 }

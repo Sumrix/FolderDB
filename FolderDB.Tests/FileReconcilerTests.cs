@@ -266,46 +266,6 @@ public class FileReconcilerTests
         state.Fingerprint.Should().Be(new FileStore().GetFileFingerprint(currentPath));
     }
 
-    // The extension of an indexed record file no longer matches the format of its schema version,
-    // for example because its codec was removed. The file is invalid, and the decision is made
-    // without reading it: a scripted read would turn into a transient error instead.
-    [Fact]
-    public async Task ReconcileAsync_IndexedFileNotInSchemaVersionFormat_StoresFormatErrorWithoutReading()
-    {
-        var scriptedStore = new ScriptedFileStore(new FileStore());
-        await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
-        var record = new TestRecord("id-1", "value");
-        var path = await harness.WriteAsync("record.alt", record);
-        harness.Engine.Upsert("id-1", "record.alt", new FileStore().GetFileFingerprint(path), null, record)
-            .Should().Be(IndexOperationResult.Applied);
-        scriptedStore.EnqueueReadAccessResult(path, FileErrorPersistence.Transient, new IOException("must not be read"));
-
-        var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
-
-        result.Should().Be(RetryDecision.Complete);
-        var state = harness.Index.Records["id-1"].CurrentFile;
-        state.ErrorInfo.Should().NotBeNull();
-        state.ErrorInfo!.Reason.Should().Be(FileErrorReason.Invalid);
-        state.ErrorInfo.Message.Should().Contain("does not match its schema version");
-    }
-
-    [Fact]
-    public async Task ReconcileAsync_CurrentVersionedFileWithMissingIndexedSchema_BackfillsSchemaVersion()
-    {
-        await using var harness = await Harness.CreateVersionedAsync();
-        var record = new TestRecord("id-1", "current");
-        var path = await harness.WriteAsync("record.json", record);
-        var fingerprint = new FileStore().GetFileFingerprint(path);
-        harness.Engine.Upsert("id-1", "record.json", fingerprint, null, record)
-            .Should().Be(IndexOperationResult.Applied);
-        harness.Index.Records["id-1"].CurrentFile.SchemaVersion.Should().BeNull();
-
-        var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
-
-        result.Should().Be(RetryDecision.Complete);
-        harness.Index.Records["id-1"].CurrentFile.SchemaVersion.Should().Be(1);
-    }
-
     [Fact]
     public async Task ContinueAfterRead_WithHeldMatchingLock_UpdatesIndex()
     {

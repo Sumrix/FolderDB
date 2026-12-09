@@ -114,7 +114,7 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
             collectionContext,
             operationStore,
             loggerFactory.CreateLogger<IndexedRecordWriter<TKey, TRecord, TProjection>>());
-        var index = await CreateIndexAsync(indexFilePath, collectionContext, storeContext, loggerFactory, cancellationToken);
+        var index = await CreateIndexAsync(indexFilePath, collectionContext, rawStore, storeContext, loggerFactory, cancellationToken);
 
         var fileReconciler = new FileReconciler<TKey, TRecord, TProjection>(
             collectionContext,
@@ -187,6 +187,7 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
     private static async Task<CollectionIndex<TKey, TRecord, TProjection>> CreateIndexAsync(
         string indexFilePath,
         CollectionContext<TKey, TRecord, TProjection> collectionContext,
+        RecordStore<TKey, TRecord> recordStore,
         StoreContext storeContext,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
@@ -196,6 +197,7 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
             collectionContext.ProjectionTypeInfo,
             collectionContext.KeyEqualityComparer,
             collectionContext.ProjectionVersion,
+            recordStore.IsInSchemaVersionFormat,
             loggerFactory.CreateLogger<JsonCollectionIndexPersistence<TKey, TProjection>>());
 
         var engine = await RecordScopedIndexEngine<TKey, TRecord, TProjection>.LoadAsync(

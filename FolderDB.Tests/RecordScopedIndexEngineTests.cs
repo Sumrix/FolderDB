@@ -308,6 +308,47 @@ public class RecordScopedIndexEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadFileAsync_WhenFileIsNotInFormatOfItsSchemaVersion_LeavesFileOut()
+    {
+        var recordStore = TestCollectionContext.CreateRecordStore<string, TestRecord>(
+            _stringCollection.Schema,
+            new FileStore());
+        var persistence = TestCollectionContext.CreateJsonIndexPersistence(
+            TestsJsonContext.Default.String,
+            TestsJsonContext.Default.String,
+            StringComparer.Ordinal,
+            recordStore.IsInSchemaVersionFormat);
+        var fingerprint = new FileFingerprint(DateTime.UnixEpoch, 1, true);
+        var projection = JsonSerializer.SerializeToUtf8Bytes("value", TestsJsonContext.Default.String);
+        var dto = new IndexDto([
+            new RecordDto(
+                JsonSerializer.SerializeToUtf8Bytes("id-1", TestsJsonContext.Default.String),
+                new Dictionary<string, FileDto>
+                {
+                    ["id-1.json"] = new(projection, fingerprint, SchemaVersion: 1),
+                    ["id-1.alt"] = new(projection, fingerprint, SchemaVersion: 1)
+                }),
+            new RecordDto(
+                JsonSerializer.SerializeToUtf8Bytes("id-2", TestsJsonContext.Default.String),
+                new Dictionary<string, FileDto>
+                {
+                    ["id-2.json"] = new(projection, fingerprint, SchemaVersion: null)
+                })
+        ], ProjectionVersion: 0);
+
+        await File.WriteAllTextAsync(_path, JsonSerializer.Serialize(dto), TestContext.Current.CancellationToken);
+        await using var engine = await RecordScopedIndexEngine<string, TestRecord, string>.LoadAsync(
+            _path,
+            _stringCollection,
+            persistence,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        engine.Files.Keys.Should().BeEquivalentTo(["id-1.json"]);
+        engine.Records.Keys.Should().BeEquivalentTo(["id-1"]);
+        engine.Records["id-1"].Files.Keys.Should().BeEquivalentTo(["id-1.json"]);
+    }
+
+    [Fact]
     public async Task FlushAsync_WhenIndexIsEmptyAndNotLoaded_SavesIndex()
     {
         await using (var engine = await CreateNoProjectionEngineAsync())

@@ -20,8 +20,7 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
 
     public FileReconciliationDecision MakePreReadDecision(
         FileFingerprint fileFingerprint,
-        IReadOnlyFileIndexState<TKey, TProjection>? indexedState,
-        bool validFormat)
+        IReadOnlyFileIndexState<TKey, TProjection>? indexedState)
     {
         if (!fileFingerprint.Exists)
         {
@@ -37,9 +36,7 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
 
         return indexedState.ErrorInfo is null &&
                indexedState.Fingerprint == fileFingerprint
-            ? validFormat
-                ? FileReconciliationDecision.Skip
-                : FileReconciliationDecision.UpsertFormatError
+            ? FileReconciliationDecision.Skip
             : FileReconciliationDecision.ReadFile;
     }
 

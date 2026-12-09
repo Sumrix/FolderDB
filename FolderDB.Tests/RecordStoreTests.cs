@@ -149,39 +149,41 @@ public sealed class RecordStoreTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0, ".json")]
-    [InlineData(1, ".json")]
-    [InlineData(5, null)]
-    [InlineData(null, null)]
-    public void GetExpectedFileExtension_Versioned_ReturnsExtensionOfKnownVersionsOnly(int? schemaVersion, string? expected)
+    [InlineData("record.json", 0, true)]
+    [InlineData("record.JSON", 1, true)]
+    [InlineData("record.alt", 1, false)]
+    [InlineData("record.json", 5, false)]
+    [InlineData("record.json", null, false)]
+    public void IsInSchemaVersionFormat_Versioned_MatchesExtensionOfKnownVersionsOnly(string path, int? schemaVersion, bool expected)
     {
         var store = CreateVersionedStore(legacy => new TestRecord(legacy.Id, legacy.Value));
 
-        Assert.Equal(expected, store.GetExpectedFileExtension(schemaVersion));
+        Assert.Equal(expected, store.IsInSchemaVersionFormat(path, schemaVersion));
     }
 
     [Theory]
-    [InlineData(null, ".json")]
-    [InlineData(1, ".json")]
-    [InlineData(0, null)]
-    public void GetExpectedFileExtension_StartingUnversioned_ReturnsExtensionOfKnownVersionsOnly(int? schemaVersion, string? expected)
+    [InlineData(null, true)]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    public void IsInSchemaVersionFormat_StartingUnversioned_MatchesExtensionOfKnownVersionsOnly(int? schemaVersion, bool expected)
     {
         var store = CreateStoreStartingUnversioned();
 
-        Assert.Equal(expected, store.GetExpectedFileExtension(schemaVersion));
+        Assert.Equal(expected, store.IsInSchemaVersionFormat("record.json", schemaVersion));
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(3)]
-    public void GetExpectedFileExtension_WithoutVersioning_ReturnsDefaultCodecExtension(int? schemaVersion)
+    [InlineData("record.alt", null, true)]
+    [InlineData("record.alt", 3, true)]
+    [InlineData("record.json", null, false)]
+    public void IsInSchemaVersionFormat_WithoutVersioning_MatchesDefaultCodecExtension(string path, int? schemaVersion, bool expected)
     {
         var store = TestCollectionContext.CreateRecordStore<string, TestRecord>(
             RecordSchema.WithoutVersioning<TestRecord>(),
             new FileStore(),
             new RecordCodecRegistry([new AlternativeJsonCodec(), new JsonCodec()]));
 
-        Assert.Equal(".alt", store.GetExpectedFileExtension(schemaVersion));
+        Assert.Equal(expected, store.IsInSchemaVersionFormat(path, schemaVersion));
     }
 
     public void Dispose()

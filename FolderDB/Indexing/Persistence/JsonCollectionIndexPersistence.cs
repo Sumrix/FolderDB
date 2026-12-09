@@ -19,6 +19,7 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection>
     private readonly JsonTypeInfo<TProjection> _projectionTypeInfo;
     private readonly IEqualityComparer<TKey> _keyEqualityComparer;
     private readonly int? _projectionVersion;
+    private readonly Func<string, int?, bool> _isInSchemaVersionFormat;
     private readonly ILogger<JsonCollectionIndexPersistence<TKey, TProjection>> _logger;
 
     public JsonCollectionIndexPersistence(
@@ -26,17 +27,20 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection>
         JsonTypeInfo<TProjection> projectionTypeInfo,
         IEqualityComparer<TKey> keyEqualityComparer,
         int? projectionVersion,
+        Func<string, int?, bool> isInSchemaVersionFormat,
         ILogger<JsonCollectionIndexPersistence<TKey, TProjection>> logger)
     {
         ArgumentNullException.ThrowIfNull(keyTypeInfo);
         ArgumentNullException.ThrowIfNull(projectionTypeInfo);
         ArgumentNullException.ThrowIfNull(keyEqualityComparer);
+        ArgumentNullException.ThrowIfNull(isInSchemaVersionFormat);
         ArgumentNullException.ThrowIfNull(logger);
 
         _keyTypeInfo = keyTypeInfo;
         _projectionTypeInfo = projectionTypeInfo;
         _keyEqualityComparer = keyEqualityComparer;
         _projectionVersion = projectionVersion;
+        _isInSchemaVersionFormat = isInSchemaVersionFormat;
         _logger = logger;
     }
 
@@ -164,6 +168,17 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection>
 
                 if (state.Files.ContainsKey(fileName))
                     continue;
+
+                // The index may be saved with another schema or other codecs. A file that is no longer
+                // in the format of its schema version is left out, and the rescan reads it as a new file.
+                if (!_isInSchemaVersionFormat(fileName, fileDto.SchemaVersion))
+                {
+                    _logger.LogDebug(
+                        "Skipping indexed file not in the format of its schema version: file=\"{File}\" schemaVersion={SchemaVersion}",
+                        fileName,
+                        fileDto.SchemaVersion);
+                    continue;
+                }
 
                 var projection = fileDto.Status == FileIndexStatus.Committed
                     ? JsonSerializer.Deserialize(fileDto.Projection, _projectionTypeInfo)

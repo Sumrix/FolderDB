@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using FolderDB.Codecs;
@@ -9,11 +10,10 @@ internal sealed class RecordStore<TKey, TRecord>(ResolvedRecordSchema<TRecord> s
 {
     public string CurrentFileExtension => schema.Current.Codec.FileExtension;
 
-    public string? GetExpectedFileExtension(int? schemaVersion)
+    public bool IsInSchemaVersionFormat(string path, int? schemaVersion)
     {
-        return schema.TryGetVersion(schemaVersion, out var version)
-            ? version.Codec.FileExtension
-            : null;
+        return schema.TryGetVersion(schemaVersion, out var version) &&
+               string.Equals(Path.GetExtension(path), version.Codec.FileExtension, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
