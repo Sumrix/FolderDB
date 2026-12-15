@@ -8,6 +8,7 @@ using FolderDB.FileStorage;
 using FolderDB.Indexing.Scopes;
 using FolderDB.Indexing.State;
 using FolderDB.Infrastructure.Helpers;
+using FolderDB.Infrastructure.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace FolderDB.Runtime;
@@ -44,68 +45,35 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
         TRecord record,
         CancellationToken cancellationToken)
     {
+        using var _ = logger.BeginMethodScope();
+
+        logger.LogTrace("Starting: key={Key}", recordScope.Key);
+
+        OperationResult result;
         if (!recordScope.TryGetState(out var recordState))
         {
-            return await InsertAsync(recordScope, record, cancellationToken);
+            result = await CreateFileWithGeneratedNameAsync(recordScope, record, cancellationToken);
         }
-
-        var fileName = recordState.CurrentFile.FileName;
-        if (!string.Equals(Path.GetExtension(fileName), store.CurrentFileExtension, StringComparison.OrdinalIgnoreCase))
+        else if (store.IsInCurrentFormat(recordState.CurrentFile.FileName))
         {
-            var insertResult = await InsertAsync(recordScope, record, cancellationToken);
-            if (!insertResult.IsSuccess)
-            {
-                return insertResult;
-            }
-
-            var deleteResult = await DeleteFileAsync(recordScope, fileName, cancellationToken);
-            if (!deleteResult.IsSuccess)
-            {
-                logger.LogWarning(
-                    "Upsert applied to new format file, old file not deleted: key={Key} oldFile=\"{OldFile}\" file=\"{File}\" errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
-                    recordScope.Key,
-                    fileName,
-                    insertResult.FileName,
-                    deleteResult.Error!.Reason,
-                    deleteResult.Error.Persistence);
-                return insertResult;
-            }
-
-            logger.LogDebug(
-                "Upsert moved record to current format: key={Key} oldFile=\"{OldFile}\" file=\"{File}\"",
-                recordScope.Key,
-                fileName,
-                insertResult.FileName);
-            return insertResult;
+            result = await OverwriteFileAsync(recordScope, record, recordState.CurrentFile.FileName, cancellationToken);
+        }
+        else
+        {
+            result = await MoveToCurrentFormatAsync(recordScope, record, recordState.CurrentFile.FileName, cancellationToken);
         }
 
-        var currentPath = Path.Combine(collectionPath, fileName);
-        var writeResult = await store.WriteAsync(currentPath, record, cancellationToken);
-
-        if (writeResult.Error != null)
+        if (!result.IsSuccess)
         {
             logger.LogWarning(
-                "Upsert write failed: key={Key} file=\"{File}\" errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
+                "Upsert failed: key={Key} file=\"{File}\" errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
                 recordScope.Key,
-                fileName,
-                writeResult.Error.Reason,
-                writeResult.Error.Persistence);
-            return new OperationResult(writeResult.Error, fileName);
+                result.FileName,
+                result.Error.Reason,
+                result.Error.Persistence);
         }
 
-        var upsertResult = recordScope.Upsert(
-            fileName,
-            writeResult.Fingerprint!.Value,
-            context.Schema.CurrentSchemaVersion,
-            record);
-        if (upsertResult == IndexOperationResult.BlockedByAnotherKey)
-        {
-            // Impossible scenario since the file is locked
-            throw new InvalidOperationException($"Failed to upsert record key '{recordScope.Key}' to existing file '{fileName}'.");
-        }
-
-        logger.LogDebug("Upsert applied to current file: key={Key} file=\"{File}\"", recordScope.Key, fileName);
-        return new OperationResult(null, fileName);
+        return result;
     }
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
@@ -113,6 +81,10 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
         RecordScope<TKey, TRecord, TProjection> recordScope,
         CancellationToken cancellationToken)
     {
+        using var _ = logger.BeginMethodScope();
+
+        logger.LogTrace("Starting: key={Key}", recordScope.Key);
+
         var key = recordScope.Key;
         if (!recordScope.TryGetState(out var recordState))
         {
@@ -149,6 +121,46 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
     }
 
     /// <exception cref="FileNameGenerationException">
+    /// The old file name with the current extension is taken, and the configured
+    /// <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> failed to produce another one.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    private async Task<OperationResult> MoveToCurrentFormatAsync(
+        RecordScope<TKey, TRecord, TProjection> recordScope,
+        TRecord record,
+        string oldFileName,
+        CancellationToken cancellationToken)
+    {
+        var newFileName = Path.ChangeExtension(oldFileName, store.CurrentFileExtension);
+        var createResult = await TryCreateFileAsync(recordScope, record, newFileName, cancellationToken)
+            ?? await CreateFileWithGeneratedNameAsync(recordScope, record, cancellationToken);
+        if (!createResult.IsSuccess)
+        {
+            return createResult;
+        }
+
+        var deleteResult = await DeleteFileAsync(recordScope, oldFileName, cancellationToken);
+        if (!deleteResult.IsSuccess)
+        {
+            logger.LogWarning(
+                "Upsert applied to new format file, old file not deleted: key={Key} oldFile=\"{OldFile}\" file=\"{File}\" errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
+                recordScope.Key,
+                oldFileName,
+                createResult.FileName,
+                deleteResult.Error.Reason,
+                deleteResult.Error.Persistence);
+            return createResult;
+        }
+
+        logger.LogDebug(
+            "Upsert moved record to current format: key={Key} oldFile=\"{OldFile}\" file=\"{File}\"",
+            recordScope.Key,
+            oldFileName,
+            createResult.FileName);
+        return createResult;
+    }
+
+    /// <exception cref="FileNameGenerationException">
     /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw.
     ///
     /// -or-
@@ -165,7 +177,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
     /// The generator repeated a candidate.
     /// </exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    private async Task<OperationResult> InsertAsync(
+    private async Task<OperationResult> CreateFileWithGeneratedNameAsync(
         RecordScope<TKey, TRecord, TProjection> recordScope,
         TRecord record,
         CancellationToken cancellationToken)
@@ -179,62 +191,100 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
                 throw new FileNameGenerationException($"Unable to reserve a file name for record key '{recordScope.Key}'.");
             }
 
-            var reservedFileName = BuildFileName(recordScope.Key, iterator.Current);
-            if (!recordScope.TryReserveFileName(reservedFileName))
+            var fileName = BuildFileName(recordScope.Key, iterator.Current);
+            var result = await TryCreateFileAsync(recordScope, record, fileName, cancellationToken);
+            if (result != null)
             {
-                triedFileNames ??= new HashSet<string>(PathHelper.OSDependedPathComparer);
-                if (!triedFileNames.Add(reservedFileName))
-                {
-                    throw new FileNameGenerationException(
-                        $"Unable to reserve a file name for record key '{recordScope.Key}': the generator repeated " +
-                        $"the file name '{reservedFileName}' at candidate {attempt}.");
-                }
-
-                continue;
+                return result;
             }
 
-            try
+            triedFileNames ??= new HashSet<string>(PathHelper.OSDependedPathComparer);
+            if (!triedFileNames.Add(fileName))
             {
-                var reservedPath = Path.Combine(collectionPath, reservedFileName);
-
-                // This can overwrite a disk-only file with the same name, which is acceptable because
-                // the file system is not lockable by FolderDB and can change at any time.
-                var writeResult = await store.WriteAsync(reservedPath, record, cancellationToken);
-                if (writeResult.Error != null)
-                {
-                    recordScope.DeleteFile(reservedFileName);
-                    logger.LogWarning(
-                        "Upsert write failed: key={Key} file=\"{File}\" errorReason={ErrorReason} errorPersistence={ErrorPersistence}",
-                        recordScope.Key,
-                        reservedFileName,
-                        writeResult.Error.Reason,
-                        writeResult.Error.Persistence);
-                    return new OperationResult(writeResult.Error, reservedFileName);
-                }
-
-                if (!recordScope.CommitReservedFileName(reservedFileName, writeResult.Fingerprint!.Value, record))
-                {
-                    // Impossible scenario since the file is reserved
-                    throw new InvalidOperationException($"Failed to commit reserved file name for record key '{recordScope.Key}'.");
-                }
+                throw new FileNameGenerationException(
+                    $"Unable to reserve a file name for record key '{recordScope.Key}': the generator repeated " +
+                    $"the file name '{fileName}' at candidate {attempt}.");
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                recordScope.DeleteFile(reservedFileName);
-                throw;
-            }
-            catch (Exception)
-            {
-                // Just in case of unexpected exceptions
-                recordScope.DeleteFile(reservedFileName);
-                throw;
-            }
-
-            logger.LogDebug("Upsert applied to reserved file: key={Key} file=\"{File}\"", recordScope.Key, reservedFileName);
-            return new OperationResult(null, reservedFileName);
         }
     }
 
+    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    private async Task<OperationResult?> TryCreateFileAsync(
+        RecordScope<TKey, TRecord, TProjection> recordScope,
+        TRecord record,
+        string fileName,
+        CancellationToken cancellationToken)
+    {
+        if (!recordScope.TryReserveFileName(fileName))
+        {
+            return null;
+        }
+
+        try
+        {
+            var filePath = Path.Combine(collectionPath, fileName);
+
+            // This can overwrite a disk-only file with the same name, which is acceptable because
+            // the file system is not lockable by FolderDB and can change at any time.
+            var writeResult = await store.WriteAsync(filePath, record, cancellationToken);
+            if (writeResult.Error != null)
+            {
+                recordScope.DeleteFile(fileName);
+                return new OperationResult(writeResult.Error, fileName);
+            }
+
+            if (!recordScope.CommitReservedFileName(fileName, writeResult.Fingerprint!.Value, record))
+            {
+                // Impossible scenario since the file is reserved
+                throw new InvalidOperationException($"Failed to commit reserved file name for record key '{recordScope.Key}'.");
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            recordScope.DeleteFile(fileName);
+            throw;
+        }
+        catch (Exception)
+        {
+            // Just in case of unexpected exceptions
+            recordScope.DeleteFile(fileName);
+            throw;
+        }
+
+        logger.LogDebug("Created file: key={Key} file=\"{File}\"", recordScope.Key, fileName);
+        return new OperationResult(null, fileName);
+    }
+
+    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    private async Task<OperationResult> OverwriteFileAsync(
+        RecordScope<TKey, TRecord, TProjection> recordScope,
+        TRecord record,
+        string fileName,
+        CancellationToken cancellationToken)
+    {
+        var filePath = Path.Combine(collectionPath, fileName);
+        var writeResult = await store.WriteAsync(filePath, record, cancellationToken);
+        if (writeResult.Error != null)
+        {
+            return new OperationResult(writeResult.Error, fileName);
+        }
+
+        var upsertResult = recordScope.Upsert(
+            fileName,
+            writeResult.Fingerprint!.Value,
+            context.Schema.CurrentSchemaVersion,
+            record);
+        if (upsertResult == IndexOperationResult.BlockedByAnotherKey)
+        {
+            // Impossible scenario since the file is locked
+            throw new InvalidOperationException($"Failed to upsert record key '{recordScope.Key}' to existing file '{fileName}'.");
+        }
+
+        logger.LogDebug("Overwrote file: key={Key} file=\"{File}\"", recordScope.Key, fileName);
+        return new OperationResult(null, fileName);
+    }
+
+    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     private async Task<OperationResult> DeleteFileAsync(
         RecordScope<TKey, TRecord, TProjection> recordScope,
         string fileName,

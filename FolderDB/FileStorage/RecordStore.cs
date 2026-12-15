@@ -10,6 +10,11 @@ internal sealed class RecordStore<TKey, TRecord>(ResolvedRecordSchema<TRecord> s
 {
     public string CurrentFileExtension => schema.Current.Codec.FileExtension;
 
+    public bool IsInCurrentFormat(string path)
+    {
+        return string.Equals(Path.GetExtension(path), CurrentFileExtension, StringComparison.OrdinalIgnoreCase);
+    }
+
     public bool IsInSchemaVersionFormat(string path, int? schemaVersion)
     {
         return schema.TryGetVersion(schemaVersion, out var version) &&

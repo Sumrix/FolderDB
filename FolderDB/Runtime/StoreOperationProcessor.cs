@@ -178,7 +178,6 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
         var key = context.GetKey(record);
         ArgumentNullException.ThrowIfNull(key);
 
-        using var _ = _logger.BeginMethodScope();
         using var sharedIndexScope = await index.EnterSharedScopeAsync(cancellationToken);
         using var recordScope = await sharedIndexScope.LockRecordAsync(key, cancellationToken);
 
@@ -191,7 +190,6 @@ internal class StoreOperationProcessor<TKey, TRecord, TProjection>(
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        using var _ = _logger.BeginMethodScope();
         using var sharedIndexScope = await index.EnterSharedScopeAsync(cancellationToken);
         using var recordScope = await sharedIndexScope.LockRecordAsync(key, cancellationToken);
 

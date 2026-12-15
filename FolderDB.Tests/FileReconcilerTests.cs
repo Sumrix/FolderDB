@@ -297,17 +297,36 @@ public class FileReconcilerTests
 
         result.Should().Be(RetryDecision.Complete);
         File.Exists(legacyPath).Should().BeFalse();
-        var currentPath = Path.Combine(harness.CollectionPath, "id-1.alt");
+        var currentPath = Path.Combine(harness.CollectionPath, "record.alt");
         var persisted = await File.ReadAllTextAsync(currentPath, TestContext.Current.CancellationToken);
         JsonSerializer.Deserialize(persisted, TestsJsonContext.Default.TestRecord)
             .Should().Be(new TestRecord("id-1", "migrated-legacy"));
 
         var record = harness.Index.Records["id-1"];
-        record.Files.Keys.Should().BeEquivalentTo(["id-1.alt"]);
+        record.Files.Keys.Should().BeEquivalentTo(["record.alt"]);
         var state = record.CurrentFile;
         state.ErrorInfo.Should().BeNull();
         state.SchemaVersion.Should().Be(1);
         state.Fingerprint.Should().Be(GetFingerprint(currentPath));
+    }
+
+    [Fact]
+    public async Task ReconcileAsync_LegacyFileNameInCurrentFormatTakenByAnotherKey_MovesRecordToGeneratedFileName()
+    {
+        await using var harness = await Harness.CreateVersionedWithAlternativeCurrentFormatAsync();
+        var takenPath = await harness.WriteAsync("record.alt", new TestRecord("id-2", "other"));
+        await harness.Reconciler.ReconcileAsync(takenPath, TestContext.Current.CancellationToken);
+        var legacyPath = await harness.WriteLegacyAsync("record.json", new LegacyTestRecord("id-1", "legacy"));
+
+        var result = await harness.Reconciler.ReconcileAsync(legacyPath, TestContext.Current.CancellationToken);
+
+        result.Should().Be(RetryDecision.Complete);
+        File.Exists(legacyPath).Should().BeFalse();
+        harness.Index.Records["id-1"].Files.Keys.Should().BeEquivalentTo(["id-1.alt"]);
+        harness.Index.Records["id-2"].Files.Keys.Should().BeEquivalentTo(["record.alt"]);
+        var taken = await File.ReadAllTextAsync(takenPath, TestContext.Current.CancellationToken);
+        JsonSerializer.Deserialize(taken, TestsJsonContext.Default.TestRecord)
+            .Should().Be(new TestRecord("id-2", "other"));
     }
 
     [Fact]
