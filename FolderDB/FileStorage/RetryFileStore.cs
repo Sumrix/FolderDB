@@ -88,6 +88,22 @@ internal sealed class RetryFileStore : IFileStore
         return _inner.GetFileFingerprint(path);
     }
 
+    public IFileCreator BeginCreate(string directoryPath, Func<Stream, Task> writeAction)
+    {
+        return new RetryFileCreator(_inner.BeginCreate(directoryPath, writeAction), this);
+    }
+
+    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    internal async Task<FileCreateResult> CreateWithRetryAsync(
+        string path,
+        Func<Task<FileCreateResult>> action,
+        CancellationToken cancellationToken)
+    {
+        using var _ = _logger.BeginMethodScope();
+
+        return await ExecuteWithRetryAsync(path, _writeDelays, action, cancellationToken);
+    }
+
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     private async Task<T> ExecuteWithRetryAsync<T>(
         string path,

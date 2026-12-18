@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -52,7 +52,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
         OperationResult result;
         if (!recordScope.TryGetState(out var recordState))
         {
-            result = await CreateFileWithGeneratedNameAsync(recordScope, record, cancellationToken);
+            result = await CreateFileAsync(recordScope, record, null, cancellationToken);
         }
         else if (store.IsInCurrentFormat(recordState.CurrentFile.FileName))
         {
@@ -132,8 +132,7 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
         CancellationToken cancellationToken)
     {
         var newFileName = Path.ChangeExtension(oldFileName, store.CurrentFileExtension);
-        var createResult = await TryCreateFileAsync(recordScope, record, newFileName, cancellationToken)
-            ?? await CreateFileWithGeneratedNameAsync(recordScope, record, cancellationToken);
+        var createResult = await CreateFileAsync(recordScope, record, newFileName, cancellationToken);
         if (!createResult.IsSuccess)
         {
             return createResult;
@@ -177,40 +176,45 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
     /// The generator repeated a candidate.
     /// </exception>
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
-    private async Task<OperationResult> CreateFileWithGeneratedNameAsync(
+    private async Task<OperationResult> CreateFileAsync(
         RecordScope<TKey, TRecord, TProjection> recordScope,
         TRecord record,
+        string? firstCandidate,
         CancellationToken cancellationToken)
     {
-        HashSet<string>? triedFileNames = null;
-        using var iterator = CreateFileNameIterator(recordScope.Key, record);
-        for (var attempt = 1; ; attempt++)
-        {
-            if (!MoveNextFileNameCandidate(recordScope.Key, iterator))
-            {
-                throw new FileNameGenerationException($"Unable to reserve a file name for record key '{recordScope.Key}'.");
-            }
+        using var creator = store.BeginCreate(collectionPath, record, cancellationToken);
 
-            var fileName = BuildFileName(recordScope.Key, iterator.Current);
-            var result = await TryCreateFileAsync(recordScope, record, fileName, cancellationToken);
+        if (firstCandidate != null)
+        {
+            var result = await TryCreateFileAsync(recordScope, creator, record, firstCandidate, cancellationToken);
             if (result != null)
             {
                 return result;
             }
+        }
 
-            triedFileNames ??= new HashSet<string>(PathHelper.OSDependedPathComparer);
-            if (!triedFileNames.Add(fileName))
+        var candidates = new FileNameCandidates<TKey, TRecord>(
+            context.FileNameGenerator,
+            recordScope.Key,
+            record,
+            store.CurrentFileExtension);
+
+        foreach (var fileName in candidates)
+        {
+            var result = await TryCreateFileAsync(recordScope, creator, record, fileName, cancellationToken);
+            if (result != null)
             {
-                throw new FileNameGenerationException(
-                    $"Unable to reserve a file name for record key '{recordScope.Key}': the generator repeated " +
-                    $"the file name '{fileName}' at candidate {attempt}.");
+                return result;
             }
         }
+
+        throw new UnreachableException();
     }
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     private async Task<OperationResult?> TryCreateFileAsync(
         RecordScope<TKey, TRecord, TProjection> recordScope,
+        IFileCreator creator,
         TRecord record,
         string fileName,
         CancellationToken cancellationToken)
@@ -222,37 +226,30 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
 
         try
         {
-            var filePath = Path.Combine(collectionPath, fileName);
-
-            // This can overwrite a disk-only file with the same name, which is acceptable because
-            // the file system is not lockable by FolderDB and can change at any time.
-            var writeResult = await store.WriteAsync(filePath, record, cancellationToken);
-            if (writeResult.Error != null)
+            var createResult = await creator.TryCreateAsync(fileName, cancellationToken);
+            if (createResult.IsCreated)
             {
-                recordScope.DeleteFile(fileName);
-                return new OperationResult(writeResult.Error, fileName);
+                if (!recordScope.CommitReservedFileName(fileName, createResult.Fingerprint.Value, record))
+                {
+                    // Impossible scenario since the file is reserved
+                    throw new InvalidOperationException($"Failed to commit reserved file name for record key '{recordScope.Key}'.");
+                }
+
+                logger.LogDebug("Created file: key={Key} file=\"{File}\"", recordScope.Key, fileName);
+                return new OperationResult(null, fileName);
             }
 
-            if (!recordScope.CommitReservedFileName(fileName, writeResult.Fingerprint!.Value, record))
-            {
-                // Impossible scenario since the file is reserved
-                throw new InvalidOperationException($"Failed to commit reserved file name for record key '{recordScope.Key}'.");
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
             recordScope.DeleteFile(fileName);
-            throw;
+
+            return createResult.Error != null
+                ? new OperationResult(createResult.Error, fileName)
+                : null;
         }
         catch (Exception)
         {
-            // Just in case of unexpected exceptions
             recordScope.DeleteFile(fileName);
             throw;
         }
-
-        logger.LogDebug("Created file: key={Key} file=\"{File}\"", recordScope.Key, fileName);
-        return new OperationResult(null, fileName);
     }
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
@@ -310,76 +307,5 @@ internal class IndexedRecordWriter<TKey, TRecord, TProjection>(
             fileName,
             deleteFileResult);
         return new OperationResult(null, fileName);
-    }
-
-    /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw while
-    /// starting generation.
-    /// </exception>
-    private IEnumerator<string> CreateFileNameIterator(TKey key, TRecord record)
-    {
-        try
-        {
-            return context.FileNameGenerator(record).GetEnumerator();
-        }
-        catch (Exception ex)
-        {
-            throw new FileNameGenerationException(
-                $"Failed to start file-name generation for record key '{key}'.", ex);
-        }
-    }
-
-    /// <exception cref="FileNameGenerationException">
-    /// The configured <see cref="CollectionDefinition{TKey, TRecord}.FileNames"/> threw while
-    /// producing the next candidate.
-    /// </exception>
-    private static bool MoveNextFileNameCandidate(TKey key, IEnumerator<string> iterator)
-    {
-        try
-        {
-            return iterator.MoveNext();
-        }
-        catch (Exception ex)
-        {
-            throw new FileNameGenerationException(
-                $"Failed to generate file name for record key '{key}'.", ex);
-        }
-    }
-
-    /// <exception cref="FileNameGenerationException">
-    /// The candidate is <see langword="null"/>, empty, or consists only of white-space characters
-    ///
-    /// -or-
-    ///
-    /// The candidate contains one or more of the invalid characters defined in
-    /// <see cref="Path.GetInvalidFileNameChars"/>.
-    ///
-    /// -or-
-    ///
-    /// The candidate is too long for a file name.
-    /// </exception>
-    private string BuildFileName(TKey key, string? candidate)
-    {
-        if (string.IsNullOrWhiteSpace(candidate))
-        {
-            throw new FileNameGenerationException(
-                $"File-name generator produced an empty candidate for record key '{key}'.");
-        }
-
-        if (candidate.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-        {
-            throw new FileNameGenerationException(
-                $"File-name generator produced a candidate with invalid file-name characters for record key '{key}'.");
-        }
-
-        var extension = store.CurrentFileExtension;
-        const int maxFileNameLength = 255;
-        if (candidate.Length > maxFileNameLength - extension.Length)
-        {
-            throw new FileNameGenerationException(
-                $"File-name generator produced a candidate that is too long for record key '{key}'.");
-        }
-
-        return candidate + extension;
     }
 }

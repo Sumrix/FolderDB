@@ -329,6 +329,25 @@ public class FileReconcilerTests
             .Should().Be(new TestRecord("id-2", "other"));
     }
 
+    // The file that takes the name is on disk but not in the index yet, so only the disk can
+    // reject the name. Overwriting it would lose another record.
+    [Fact]
+    public async Task ReconcileAsync_LegacyFileNameInCurrentFormatTakenByUnindexedFile_MovesRecordToGeneratedFileName()
+    {
+        await using var harness = await Harness.CreateVersionedWithAlternativeCurrentFormatAsync();
+        var takenPath = await harness.WriteAsync("record.alt", new TestRecord("id-2", "other"));
+        var legacyPath = await harness.WriteLegacyAsync("record.json", new LegacyTestRecord("id-1", "legacy"));
+
+        var result = await harness.Reconciler.ReconcileAsync(legacyPath, TestContext.Current.CancellationToken);
+
+        result.Should().Be(RetryDecision.Complete);
+        var taken = await File.ReadAllTextAsync(takenPath, TestContext.Current.CancellationToken);
+        JsonSerializer.Deserialize(taken, TestsJsonContext.Default.TestRecord)
+            .Should().Be(new TestRecord("id-2", "other"));
+        File.Exists(legacyPath).Should().BeFalse();
+        harness.Index.Records["id-1"].Files.Keys.Should().BeEquivalentTo(["id-1.alt"]);
+    }
+
     [Fact]
     public async Task ContinueAfterRead_WithHeldMatchingLock_UpdatesIndex()
     {

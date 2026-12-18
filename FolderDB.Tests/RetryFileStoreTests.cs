@@ -105,5 +105,10 @@ public class RetryFileStoreTests
         {
             return default;
         }
+
+        public IFileCreator BeginCreate(string directoryPath, Func<Stream, Task> writeAction)
+        {
+            throw new NotSupportedException();
+        }
     }
 }

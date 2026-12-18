@@ -139,6 +139,11 @@ internal sealed class ScriptedFileStore : IFileStore
         return _inner.DeleteAsync(path, cancellationToken);
     }
 
+    public IFileCreator BeginCreate(string directoryPath, Func<Stream, Task> writeAction)
+    {
+        return _inner.BeginCreate(directoryPath, writeAction);
+    }
+
     public FileFingerprintResult GetFileFingerprint(string path)
     {
         if (_fingerprintResults.TryGetValue(path, out var scriptedResults) && scriptedResults.Count > 0)

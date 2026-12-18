@@ -388,10 +388,12 @@ public class StoreOperationProcessorTests
     private static IOException CreateTransientIOException()
     {
         const int windowsSharingViolation = unchecked((int)0x80070020);
-        const int unixAgain = 11;
-        return OperatingSystem.IsWindows()
-            ? new IOException("transient", windowsSharingViolation)
-            : new IOException("transient", unixAgain);
+        const int linuxAgain = 11;
+        const int macOSAgain = 35;
+        var hResult = OperatingSystem.IsWindows() ? windowsSharingViolation
+            : OperatingSystem.IsMacOS() ? macOSAgain
+            : linuxAgain;
+        return new IOException("transient", hResult);
     }
 
     private sealed class Harness : IAsyncDisposable
@@ -559,6 +561,10 @@ public class StoreOperationProcessorTests
         public FileFingerprintResult GetFileFingerprint(string path)
             => inner.GetFileFingerprint(path);
 
+        // Creating a file is a write too, so WriteExceptionFactory applies to it.
+        public IFileCreator BeginCreate(string directoryPath, Func<Stream, Task> writeAction)
+            => new FailingFileCreator(inner.BeginCreate(directoryPath, writeAction), directoryPath, this);
+
         private static FileErrorPersistence ToPersistence(Exception ex)
         {
             return ex is IOException ioEx && IoErrorCodes.IsTransient(ioEx)
@@ -569,6 +575,25 @@ public class StoreOperationProcessorTests
         private static FileError ToFileError(Exception ex)
         {
             return new FileError(FileErrorReason.Unavailable, ToPersistence(ex), ex);
+        }
+
+        private sealed class FailingFileCreator(
+            IFileCreator inner,
+            string directoryPath,
+            DelegatingFileStore store) : IFileCreator
+        {
+            public Task<FileCreateResult> TryCreateAsync(string path, CancellationToken cancellationToken)
+            {
+                var ex = store.WriteExceptionFactory?.Invoke(Path.Combine(directoryPath, path));
+                return ex is null
+                    ? inner.TryCreateAsync(path, cancellationToken)
+                    : Task.FromResult(new FileCreateResult(null, ToFileError(ex)));
+            }
+
+            public void Dispose()
+            {
+                inner.Dispose();
+            }
         }
     }
 

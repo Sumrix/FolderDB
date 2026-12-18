@@ -65,4 +65,12 @@ public interface IFileStore
     /// <param name="path">The path of the file.</param>
     /// <returns>The outcome of the fingerprint operation.</returns>
     FileFingerprintResult GetFileFingerprint(string path);
+
+    /// <summary>
+    /// Begins an operation that creates a new file.
+    /// </summary>
+    /// <param name="directoryPath">The path of the directory to create the file in.</param>
+    /// <param name="writeAction">The delegate that writes the content to the file stream.</param>
+    /// <returns>The creator that creates the file.</returns>
+    IFileCreator BeginCreate(string directoryPath, Func<Stream, Task> writeAction);
 }

@@ -67,6 +67,19 @@ internal sealed class RecordStore<TKey, TRecord>(ResolvedRecordSchema<TRecord> s
             cancellationToken);
     }
 
+    public IFileCreator BeginCreate(string directoryPath, TRecord record, CancellationToken cancellationToken)
+    {
+        var codec = schema.Current.Codec;
+        return store.BeginCreate(
+            directoryPath,
+            stream => codec.WriteAsync(
+                stream,
+                record,
+                schema.CurrentSchemaVersion,
+                schema.CurrentFormat,
+                cancellationToken));
+    }
+
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     public Task<FileDeleteResult> DeleteAsync(string path, CancellationToken cancellationToken)
         => store.DeleteAsync(path, cancellationToken);

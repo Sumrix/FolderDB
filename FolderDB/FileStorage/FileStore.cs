@@ -24,6 +24,8 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
 
     private readonly ILogger<FileStore> _logger = logger ?? NullLogger<FileStore>.Instance;
 
+    private readonly FileErrorFactory _errors = new(logger ?? NullLogger<FileStore>.Instance);
+
     /// <inheritdoc/>
     public async Task<FileReadResult<T>> ReadAsync<T>(string path, Func<Stream, Task<T>> parseAction, CancellationToken cancellationToken)
     {
@@ -75,22 +77,7 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
                 return new FileReadResult<T>(default, fingerprint.Value);
             }
 
-            if (ex is IOException ioEx && IoErrorCodes.IsTransient(ioEx))
-            {
-                _logger.LogWarning(ex, "Read transient failure: path=\"{Path}\"", path);
-                return new FileReadResult<T>(
-                    default,
-                    fingerprint,
-                    new FileError(FileErrorReason.Unavailable, FileErrorPersistence.Transient, ex));
-            }
-            else
-            {
-                _logger.LogError(ex, "Read failed: path=\"{Path}\"", path);
-                return new FileReadResult<T>(
-                    default,
-                    fingerprint,
-                    new FileError(FileErrorReason.Unavailable, FileErrorPersistence.Persistent, ex));
-            }
+            return new FileReadResult<T>(default, fingerprint, _errors.ToError(ex, path, "Read"));
         }
     }
 
@@ -104,36 +91,10 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
         var tempPath = path + TempFileExtension;
         try
         {
-            var directoryPath = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directoryPath))
+            var tempResult = await WriteTempFileAsync(tempPath, writeAction, cancellationToken);
+            if (!tempResult.IsSuccess)
             {
-                Directory.CreateDirectory(directoryPath);
-            }
-
-            await using (var fs = CreateWriteStream(tempPath))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    await writeAction(fs);
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Write action failed: tempPath=\"{TempPath}\"", tempPath);
-                    return new FileWriteResult(
-                        null,
-                        new FileError(FileErrorReason.Invalid, FileErrorPersistence.Persistent, ex));
-                }
-            }
-
-            var fingerprintResult = GetFileFingerprint(tempPath);
-            if (!fingerprintResult.IsSuccess)
-            {
-                return new FileWriteResult(null, fingerprintResult.Error);
+                return tempResult;
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -142,46 +103,86 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
             {
                 File.Move(tempPath, path, overwrite: true);
             }
-            // Windows can report a locked target file during File.Move replace as UnauthorizedAccessException.
-            // FolderDB treats this as transient because concurrent readers can temporarily block this commit step.
             catch (UnauthorizedAccessException ex) when (OperatingSystem.IsWindows())
             {
-                _logger.LogWarning(ex, "Write replace transient failure: path=\"{Path}\" tempPath=\"{TempPath}\"", path, tempPath);
-                return new FileWriteResult(
-                    null,
-                    new FileError(FileErrorReason.Unavailable, FileErrorPersistence.Transient, ex));
+                return new FileWriteResult(null, _errors.ToReplaceError(ex, path, "Write"));
             }
 
-            return new FileWriteResult(fingerprintResult.Fingerprint);
+            return tempResult;
         }
         catch (OperationCanceledException)
         {
             throw;
         }
-        catch (IOException ex) when (IoErrorCodes.IsTransient(ex))
+        // The directory or the temporary file was deleted during the write; a retry recreates both.
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            _logger.LogWarning(ex, "Write transient failure: path=\"{Path}\"", path);
-            return new FileWriteResult(
-                null,
-                new FileError(FileErrorReason.Unavailable, FileErrorPersistence.Transient, ex));
+            return new FileWriteResult(null, _errors.ToError(ex, path, "Write", FileErrorPersistence.Transient));
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Write failed: path=\"{Path}\"", path);
-            return new FileWriteResult(
-                null,
-                new FileError(FileErrorReason.Unavailable, FileErrorPersistence.Persistent, ex));
+            return new FileWriteResult(null, _errors.ToError(ex, path, "Write"));
         }
         finally
         {
+            DeleteTempFile(tempPath);
+        }
+    }
+
+    /// <inheritdoc/>
+    public IFileCreator BeginCreate(string directoryPath, Func<Stream, Task> writeAction)
+    {
+        return new FileCreator(this, _errors, directoryPath, writeAction, _logger);
+    }
+
+    // Leaves file system exceptions to the caller, which classifies them with FileErrorFactory.
+    /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
+    internal async Task<FileWriteResult> WriteTempFileAsync(
+        string tempPath,
+        Func<Stream, Task> writeAction,
+        CancellationToken cancellationToken)
+    {
+        var directoryPath = Path.GetDirectoryName(tempPath);
+        if (!string.IsNullOrEmpty(directoryPath))
+        {
+            Directory.CreateDirectory(directoryPath);
+        }
+
+        await using (var fs = CreateWriteStream(tempPath))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                File.Delete(tempPath);
+                await writeAction(fs);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Temporary file cleanup failed: path=\"{Path}\" tempPath=\"{TempPath}\"", path, tempPath);
+                _logger.LogError(ex, "Write action failed: tempPath=\"{TempPath}\"", tempPath);
+                return new FileWriteResult(
+                    null,
+                    new FileError(FileErrorReason.Invalid, FileErrorPersistence.Persistent, ex));
             }
+        }
+
+        var fingerprintResult = GetFileFingerprint(tempPath);
+        return fingerprintResult.IsSuccess
+            ? new FileWriteResult(fingerprintResult.Fingerprint)
+            : new FileWriteResult(null, fingerprintResult.Error);
+    }
+
+    internal void DeleteTempFile(string tempPath)
+    {
+        try
+        {
+            File.Delete(tempPath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Temporary file cleanup failed: tempPath=\"{TempPath}\"", tempPath);
         }
     }
 
@@ -196,17 +197,13 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
             File.Delete(path);
             return Task.FromResult(new FileDeleteResult());
         }
-        catch (IOException ex) when (IoErrorCodes.IsTransient(ex))
+        catch (DirectoryNotFoundException)
         {
-            _logger.LogWarning(ex, "Delete transient failure: path=\"{Path}\"", path);
-            return Task.FromResult(new FileDeleteResult(
-                new FileError(FileErrorReason.Unavailable, FileErrorPersistence.Transient, ex)));
+            return Task.FromResult(new FileDeleteResult());
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Delete failed: path=\"{Path}\"", path);
-            return Task.FromResult(new FileDeleteResult(
-                new FileError(FileErrorReason.Unavailable, FileErrorPersistence.Persistent, ex)));
+            return Task.FromResult(new FileDeleteResult(_errors.ToError(ex, path, "Delete")));
         }
     }
 
@@ -225,10 +222,9 @@ public sealed class FileStore(ILogger<FileStore>? logger = null) : IFileStore
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Fingerprint failed: path=\"{Path}\"", path);
             return new FileFingerprintResult(
                 null,
-                new FileError(FileErrorReason.Unavailable, FileErrorPersistence.Persistent, ex));
+                _errors.ToError(ex, path, "Fingerprint", FileErrorPersistence.Persistent));
         }
     }
 

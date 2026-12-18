@@ -28,15 +28,16 @@ public class PathHelperTests
     [InlineData("users ", "users_")]
     [InlineData("users..", "users__")]
     [InlineData("users. .", "users___")]
-    [InlineData("a/b.", "a_b_")]
+    [InlineData("a/b.", "a_b_", "a_b.")]
     [InlineData(".", "_")]
     [InlineData("..", "__")]
     [InlineData("   ", "___")]
     public void SanitizeFileName_OsDepended(
         string name,
-        string windowsExpected)
+        string windowsExpected,
+        string? unixExpected = null)
     {
-        var expected = OperatingSystem.IsWindows() ? windowsExpected : name;
+        var expected = OperatingSystem.IsWindows() ? windowsExpected : unixExpected ?? name;
 
         Assert.Equal(expected, PathHelper.SanitizeFileName(name));
     }
