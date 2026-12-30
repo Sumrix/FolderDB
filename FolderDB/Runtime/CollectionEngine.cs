@@ -330,7 +330,8 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
         FileIndexState<TKey, TProjection> fileState,
         [MaybeNullWhen(false)] out TProjection projection)
     {
-        if (fileState.Status == FileIndexStatus.Committed && fileState.ErrorInfo is null)
+        if (fileState.Status == FileIndexStatus.Committed &&
+            fileState.ErrorInfo is not { Persistence: FileErrorPersistence.Persistent })
         {
             projection = fileState.Projection!;
             return true;

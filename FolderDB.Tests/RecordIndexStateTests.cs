@@ -48,6 +48,25 @@ public class RecordIndexStateTests
     }
 
     [Fact]
+    public void CurrentFile_WhenNewestFileHasTransientError_KeepsItCurrent()
+    {
+        var record = new RecordIndexState<string, string> { Key = "id-1" };
+        AddFile(
+            record,
+            "older.json",
+            FileIndexStatus.Committed,
+            new DateTime(2025, 01, 01, 0, 0, 0, DateTimeKind.Utc));
+        AddFile(
+            record,
+            "newest.json",
+            FileErrorReason.Unavailable,
+            new DateTime(2025, 01, 01, 0, 0, 1, DateTimeKind.Utc),
+            FileErrorPersistence.Transient);
+
+        Assert.Equal("newest.json", record.CurrentFile.FileName);
+    }
+
+    [Fact]
     public void CurrentFile_WhenStatusAndWriteTimeMatch_PrefersFirstFileName()
     {
         var record = new RecordIndexState<string, string> { Key = "id-1" };
@@ -90,7 +109,8 @@ public class RecordIndexStateTests
         RecordIndexState<string, string> record,
         string fileName,
         FileErrorReason errorReason,
-        DateTime lastWriteUtc)
+        DateTime lastWriteUtc,
+        FileErrorPersistence errorPersistence = FileErrorPersistence.Persistent)
     {
         record.SetFile(new FileIndexState<string, string>
         {
@@ -99,7 +119,7 @@ public class RecordIndexStateTests
             Status = FileIndexStatus.Committed,
             ErrorInfo = new FileErrorInfo(
                 errorReason,
-                FileErrorPersistence.Persistent,
+                errorPersistence,
                 typeof(InvalidOperationException).FullName!,
                 "ErrorInfo",
                 0),

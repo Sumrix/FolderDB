@@ -70,7 +70,7 @@ internal class RecordIndexState<TKey, TProjection> : IReadOnlyRecordIndexState<T
             if (status == FileIndexStatus.Reserved)
                 return 0;
 
-            if (errorInfo is null)
+            if (errorInfo is null || errorInfo.Persistence == FileErrorPersistence.Transient)
                 return 3;
 
             return errorInfo.Reason switch

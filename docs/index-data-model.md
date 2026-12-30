@@ -52,11 +52,13 @@ All paths that share the same key are grouped into one `RecordIndexState`. A rec
 
 ## CurrentFileName
 
-`CurrentFileName` selects, among all committed disk files that share a key, the one path considered authoritative. Reservations do not participate in logical last-write-wins (LWW) selection. Error state does not change a file's LWW rank: an invalid or unavailable winner remains the winner until the disk state changes.
+`CurrentFileName` is the name of the file considered authoritative among all files that share a key. It is selected from the first non-empty group:
 
-```text
-winner = max(LastWriteTimeUtc), then min(path)
-```
+1. files without an error or with a transient error;
+2. files with a persistent `Unavailable` error;
+3. files with a persistent `Invalid` error.
+
+Within the group, the file with the latest `LastWriteTimeUtc` is selected, and if the times are equal, the one with the smallest path. Reserved file names do not participate in the selection.
 
 Every other file with the same key is dormant. A dormant file must not be updated: writing to it changes its `LastWriteTimeUtc` and could make it the new `CurrentFileName` instead of the intended one.
 

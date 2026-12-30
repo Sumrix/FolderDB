@@ -16,8 +16,8 @@ public interface IIndexedRecordCollection<TKey, TRecord, TProjection> : IRecordC
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Contains the records in <see cref="Files"/> that carry no
-    /// <see cref="IndexedFile{TProjection}.ErrorInfo"/>.
+    /// Contains the records in <see cref="Files"/> whose file has no persistent error. If a file is
+    /// temporarily unavailable, the projection from its last successful read is returned.
     /// </para>
     /// <para>
     /// The dictionary is a live view of the index, not a snapshot: two consecutive calls can observe
@@ -33,7 +33,7 @@ public interface IIndexedRecordCollection<TKey, TRecord, TProjection> : IRecordC
     /// <remarks>
     /// <para>
     /// Exactly one file is associated with each key. When several files on disk carry the same key,
-    /// a file that reads successfully is preferred to one with a file error, then the file written
+    /// a file without a persistent error is preferred to one with it, then the file written
     /// last, and then the first file in lexicographic order. A file that has never been read
     /// successfully is not indexed at all.
     /// </para>
