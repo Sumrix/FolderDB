@@ -482,15 +482,14 @@ public class StoreOperationProcessorTests
         public async Task AssertIndexEmptyAsync()
         {
             using var scope = await Index.EnterSharedScopeAsync();
-            Assert.Empty(scope.Records);
+            Assert.Empty(scope.CurrentFiles);
             Assert.Empty(scope.Files);
         }
 
         public async Task AssertHasSingleRecordAsync(string key)
         {
             using var scope = await Index.EnterSharedScopeAsync();
-            var record = Assert.Single(scope.Records).Value;
-            Assert.Equal(key, record.Key);
+            Assert.Equal(key, Assert.Single(scope.CurrentFiles).Key);
             Assert.Single(scope.Files);
             Assert.Equal(FileIndexStatus.Committed, Assert.Single(scope.Files).Value.Status);
         }
@@ -500,11 +499,11 @@ public class StoreOperationProcessorTests
             FileErrorReason errorReason)
         {
             using var scope = await Index.EnterSharedScopeAsync();
-            var record = Assert.Single(scope.Records).Value;
-            Assert.Equal(key, record.Key);
-            Assert.Equal(Assert.Single(scope.Files).Key, record.CurrentFile.FileName);
+            var (recordKey, currentFile) = Assert.Single(scope.CurrentFiles);
+            Assert.Equal(key, recordKey);
+            Assert.Equal(Assert.Single(scope.Files).Key, currentFile.FileName);
             var file = Assert.Single(scope.Files).Value;
-            Assert.Equal(key, file.Record.Key);
+            Assert.Equal(key, file.RecordKey);
             Assert.Equal(FileIndexStatus.Committed, file.Status);
             Assert.Equal(errorReason, file.ErrorInfo?.Reason);
         }

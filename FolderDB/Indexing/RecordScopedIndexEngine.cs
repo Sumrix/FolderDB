@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using FolderDB.FileStorage;
@@ -15,8 +16,19 @@ using Nito.AsyncEx;
 
 namespace FolderDB.Indexing;
 
-// Every index mutation goes through this class, under the exclusive lock of the key it changes, so the
-// methods need no defensive copies or re-reads of their own state.
+// Every index mutation goes through this class, under the exclusive lock of the key it changes.
+//
+// A file belongs to only one record, and its name stays taken in Links while the file is in the record. So:
+// - Add: first to Links, then to Records. The key lock does not protect the file name from other keys,
+//   so the name goes to whoever adds it to Links first.
+// - Delete: first from Records, then from Links. Otherwise another key could take the name while the file
+//   is still in the old record.
+// - Update: in any order, because the file name and the key do not change. To move a file to another key,
+//   delete it and add it again.
+//
+// README.md in this folder describes what each access level can see and why. For it to hold:
+// - The state of a file is replaced only as a whole.
+// - A record gets into the index only with its CurrentFile already selected.
 internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDisposable
     where TRecord : class
     where TKey : notnull
@@ -26,8 +38,8 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
     private readonly AutoSaver _autoSaver;
     private readonly CollectionIndexState<TKey, TProjection> _indexState;
 
-    public IReadOnlyDictionary<TKey, IReadOnlyRecordIndexState<TKey, TProjection>> Records { get; }
-    public IReadOnlyDictionary<string, IReadOnlyFileIndexState<TKey, TProjection>> Files { get; }
+    public IReadOnlyDictionary<TKey, FileIndexState<TKey, TProjection>> CurrentFiles { get; }
+    public IReadOnlyDictionary<string, FileIndexState<TKey, TProjection>> Files { get; }
     public AsyncReaderWriterLock Barrier { get; } = new();
     public StripedAsyncLock<TKey> KeyLocks { get; }
     public bool IsLoaded { get; }
@@ -47,10 +59,11 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
         IsLoaded = state is not null;
 
         KeyLocks = new StripedAsyncLock<TKey>(128, context.KeyEqualityComparer);
-        Records = new CovariantReadOnlyDictionary<TKey, RecordIndexState<TKey, TProjection>, IReadOnlyRecordIndexState<TKey, TProjection>>(_indexState.Records);
-        Files = new ProjectedReadOnlyDictionary<string, FileIndexEntry<TKey, TProjection>, IReadOnlyFileIndexState<TKey, TProjection>>(
-            _indexState.Files, static entry => entry.State);
-        
+        CurrentFiles = new ProjectedReadOnlyDictionary<TKey, RecordIndexState<TKey, TProjection>, FileIndexState<TKey, TProjection>>(
+            _indexState.Records, static record => record.CurrentFile);
+        Files = new ProjectedReadOnlyDictionary<string, RecordFileLink<TKey, TProjection>, FileIndexState<TKey, TProjection>>(
+            _indexState.Links, static link => link.File);
+
         _autoSaver = new AutoSaver(
             indexPath,
             savingInterval,
@@ -113,7 +126,41 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
     {
         await _autoSaver.DisposeAsync();
     }
-    
+
+    public bool TryGetRecord(
+        TKey lockedKey,
+        [MaybeNullWhen(false)] out IReadOnlyRecordIndexState<TKey, TProjection> record)
+    {
+        if (_indexState.Records.TryGetValue(lockedKey, out var recordState))
+        {
+            record = recordState;
+            return true;
+        }
+
+        record = null;
+        return false;
+    }
+
+    public FileIndexState<TKey, TProjection>? GetFile(
+        TKey lockedKey,
+        string fileName,
+        out IReadOnlyRecordIndexState<TKey, TProjection>? record)
+    {
+        record = null;
+        if (!_indexState.Links.TryGetValue(fileName, out var link))
+        {
+            return null;
+        }
+
+        var file = link.File;
+        if (_context.KeyEqualityComparer.Equals(file.RecordKey, lockedKey))
+        {
+            record = link.Record;
+        }
+
+        return file;
+    }
+
     public IndexOperationResult Upsert(
         TKey key,
         string fileName,
@@ -123,51 +170,52 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
     {
         using var _ = _logger.BeginMethodScope();
 
-        var recordState = GetOrCreateRecord(key, out var recordIsNew);
-        if (!recordIsNew && recordState.Files.TryGetValue(fileName, out var ownedFile))
+        // GetOrAdd would not be more efficient: internally it also does a lookup first and then a separate add.
+        if (_indexState.Links.TryGetValue(fileName, out var link))
         {
-            return UpdateExistingFile(key, fileName, fingerprint, schemaVersion, record, null, ownedFile);
+            if (_context.KeyEqualityComparer.Equals(link.File.RecordKey, key))
+            {
+                var file = CreateFileState();
+                return UpdateExistingFile(link, file);
+            }
+            else
+            {
+                _logger.LogTrace("Upsert failed, file already exists with different key: key={Key} file=\"{File}\" existingKey={ExistingKey}",
+                    key, fileName, link.File.RecordKey);
+                return IndexOperationResult.BlockedByAnotherKey;
+            }
+        }
+        else
+        {
+            var file = CreateFileState();
+            link = new RecordFileLink<TKey, TProjection> { File = file };
+            if (_indexState.Links.TryAdd(fileName, link))
+            {
+                AttachToRecord(link);
+
+                _logger.LogDebug("Added: file=\"{File}\" key={Key} status={Status} indexedRecords={IndexedRecords}",
+                    fileName, key, file.Status, _indexState.Records.Count);
+                _autoSaver.MarkDirty();
+                return IndexOperationResult.Applied;
+            }
+            else
+            {
+                // The lock of this key is held, so only another key could have taken the file name.
+                _logger.LogTrace("Upsert failed, file name was just taken by another key: key={Key} file=\"{File}\"", key, fileName);
+                return IndexOperationResult.BlockedByAnotherKey;
+            }
         }
 
-        var newFile = new FileIndexEntry<TKey, TProjection>
-        {
-            State = new FileIndexState<TKey, TProjection>
+        FileIndexState<TKey, TProjection> CreateFileState()
+            => new()
             {
-                Record = recordState,
+                RecordKey = key,
                 FileName = fileName,
                 Status = FileIndexStatus.Committed,
                 Projection = _context.CreateProjection(record),
                 Fingerprint = fingerprint,
                 SchemaVersion = schemaVersion
-            }
-        };
-        var file = _indexState.Files.GetOrAdd(fileName, newFile);
-        var fileState = file.State;
-        if (ReferenceEquals(fileState.Record, recordState))
-        {
-            recordState.Files[fileName] = file;
-            recordState.RecalculateCurrent();
-            if (recordIsNew)
-            {
-                _indexState.Records[recordState.Key] = recordState;
-            }
-
-            _logger.LogDebug("Added: file=\"{File}\" key={Key} status={Status} indexedRecords={IndexedRecords}",
-                fileName, key, fileState.Status, _indexState.Records.Count);
-            _autoSaver.MarkDirty();
-
-            return IndexOperationResult.Applied;
-        }
-
-        if (_context.KeyEqualityComparer.Equals(fileState.Record.Key, key))
-        {
-            throw new InvalidOperationException(
-                $"Index invariant violation, same key has different record states: key={key} file=\"{fileName}\"");
-        }
-
-        _logger.LogTrace("Upsert failed, file already exists with different key: key={Key} file=\"{File}\" existingKey={ExistingKey}",
-            key, fileName, fileState.Record.Key);
-        return IndexOperationResult.BlockedByAnotherKey;
+            };
     }
 
     /// <exception cref="InvalidOperationException">The key does not own an indexed state for the file.</exception>
@@ -175,26 +223,33 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
     {
         using var _ = _logger.BeginMethodScope();
 
-        if (!_indexState.Records.TryGetValue(key, out var recordState) ||
-            !recordState.Files.TryGetValue(fileName, out var file))
+        if (_indexState.Links.TryGetValue(fileName, out var link) &&
+            _context.KeyEqualityComparer.Equals(link.File.RecordKey, key))
+        {
+            // The projection and the schema version are kept from the last successful read.
+            return UpdateExistingFile(link, link.File with
+            {
+                Status = FileIndexStatus.Committed,
+                ErrorInfo = errorInfo,
+                Fingerprint = fingerprint ?? link.File.Fingerprint
+            });
+        }
+        else
         {
             throw new InvalidOperationException(
-                $"Error update requires a file state owned by the key: key={key} file=\"{fileName}\"");
+                    $"Error update requires a file state owned by the key: key={key} file=\"{fileName}\"");
         }
-
-        return UpdateExistingFile(key, fileName, fingerprint ?? file.State.Fingerprint, null, null, errorInfo, file);
     }
 
     public bool TryReserveFileName(TKey key, string fileName)
     {
         using var _ = _logger.BeginMethodScope();
 
-        var recordState = GetOrCreateRecord(key, out var recordIsNew);
-        var file = new FileIndexEntry<TKey, TProjection>
+        var link = new RecordFileLink<TKey, TProjection>
         {
-            State = new FileIndexState<TKey, TProjection>
+            File = new FileIndexState<TKey, TProjection>
             {
-                Record = recordState,
+                RecordKey = key,
                 FileName = fileName,
                 Status = FileIndexStatus.Reserved,
                 ErrorInfo = null,
@@ -204,34 +259,30 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
             }
         };
 
-        if (!_indexState.Files.TryAdd(fileName, file))
+        if (_indexState.Links.TryAdd(fileName, link))
+        {
+            AttachToRecord(link);
+
+            _logger.LogDebug("Reserved file name: key={Key} file=\"{File}\" indexedRecords={IndexedRecords}", key, fileName, _indexState.Records.Count);
+            _autoSaver.MarkDirty();
+            return true;
+        }
+        else
         {
             return false;
         }
-
-        recordState.Files[fileName] = file;
-        recordState.RecalculateCurrent();
-        if (recordIsNew)
-        {
-            _indexState.Records[recordState.Key] = recordState;
-        }
-
-        _logger.LogDebug("Reserved file name: key={Key} file=\"{File}\" indexedRecords={IndexedRecords}", key, fileName, _indexState.Records.Count);
-        _autoSaver.MarkDirty();
-        return true;
     }
 
     public bool CommitReservedFileName(TKey key, string fileName, FileFingerprint fingerprint, TRecord record)
     {
         using var _ = _logger.BeginMethodScope();
 
-        if (_indexState.Files.TryGetValue(fileName, out var file) &&
-            file.State is var fileState &&
-            _context.KeyEqualityComparer.Equals(fileState.Record.Key, key) &&
-            fileState.Status == FileIndexStatus.Reserved)
+        if (_indexState.Links.TryGetValue(fileName, out var link) &&
+            _context.KeyEqualityComparer.Equals(link.File.RecordKey, key) &&
+            link.File.Status == FileIndexStatus.Reserved)
         {
             var projection = _context.CreateProjection(record);
-            file.State = fileState with
+            link.File = link.File with
             {
                 Status = FileIndexStatus.Committed,
                 ErrorInfo = null,
@@ -240,8 +291,7 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
                 // A successfully written reserved file has the codec's current physical schema version.
                 SchemaVersion = _context.Schema.CurrentSchemaVersion
             };
-            fileState.Record.RecalculateCurrent();
-            _indexState.Records[key] = fileState.Record;
+            link.Record.SetFile(link.File);
 
             _logger.LogDebug("Committed reserved file: key={Key} file=\"{File}\"", key, fileName);
             _autoSaver.MarkDirty();
@@ -265,7 +315,7 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
 
         foreach (var fileName in record.Files.Keys)
         {
-            _indexState.Files.Remove(fileName, out _);
+            _indexState.Links.Remove(fileName, out _);
         }
 
         _logger.LogDebug("Deleted: key={Key} indexedRecords={IndexedRecords}", key, _indexState.Records.Count);
@@ -279,36 +329,30 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
     {
         using var __ = _logger.BeginMethodScope();
 
-        if (!_indexState.Files.TryGetValue(fileName, out var file))
+        if (!_indexState.Links.TryGetValue(fileName, out var link))
         {
             return IndexOperationResult.NoChanges;
         }
 
-        var record = file.State.Record;
-        if (!_context.KeyEqualityComparer.Equals(record.Key, key))
+        var existingKey = link.File.RecordKey;
+        if (!_context.KeyEqualityComparer.Equals(existingKey, key))
         {
             _logger.LogTrace(
                 "Delete file blocked by another key: key={Key} file=\"{File}\" existingKey={ExistingKey}",
                 key,
                 fileName,
-                record.Key);
+                existingKey);
             return IndexOperationResult.BlockedByAnotherKey;
         }
 
-        if (!_indexState.Files.TryRemove(new(fileName, file)))
+        var record = link.Record;
+        record.RemoveFile(fileName);
+        if (record.Files.Count == 0)
         {
-            return IndexOperationResult.NoChanges;
+            _indexState.Records.Remove(key, out _);
         }
 
-        record.Files.Remove(fileName);
-        if (record.Files.Count > 0)
-        {
-            record.RecalculateCurrent();
-        }
-        else
-        {
-            _indexState.Records.Remove(record.Key, out _);
-        }
+        _indexState.Links.Remove(fileName, out _);
 
         _logger.LogDebug("Deleted: key={Key} file=\"{File}\" indexedRecords={IndexedRecords}", key, fileName, _indexState.Records.Count);
         _autoSaver.MarkDirty();
@@ -321,87 +365,53 @@ internal class RecordScopedIndexEngine<TKey, TRecord, TProjection> : IAsyncDispo
         using var _ = _logger.BeginMethodScope();
 
         _indexState.Records.Clear();
-        _indexState.Files.Clear();
+        _indexState.Links.Clear();
         _logger.LogDebug("Index cleared");
 
         _autoSaver.MarkDirty();
     }
 
-    private RecordIndexState<TKey, TProjection> GetOrCreateRecord(TKey key, out bool isNew)
+    private void AttachToRecord(RecordFileLink<TKey, TProjection> link)
     {
-        if (_indexState.Records.TryGetValue(key, out var record))
+        var file = link.File;
+
+        // GetOrAdd would not be more efficient: internally it also does a lookup first and then a separate add.
+        if (_indexState.Records.TryGetValue(file.RecordKey, out var record))
         {
-            isNew = false;
-            return record;
-        }
-
-        isNew = true;
-        return new RecordIndexState<TKey, TProjection> { Key = key };
-    }
-
-    private IndexOperationResult UpdateExistingFile(
-        TKey key,
-        string fileName,
-        FileFingerprint fingerprint,
-        int? schemaVersion,
-        TRecord? record,
-        FileErrorInfo? errorInfo,
-        FileIndexEntry<TKey, TProjection> file)
-    {
-        var fileState = file.State;
-        var projection = fileState.Projection;
-        var newSchemaVersion = fileState.SchemaVersion;
-        var updated = false;
-
-        if (fileState.Fingerprint != fingerprint)
-        {
-            // Refresh projection only after successfully processing a changed file.
-            // Error states keep the previous projection until a valid file version is read.
-            if (record != null)
-            {
-                projection = _context.CreateProjection(record);
-            }
-
-            updated = true;
-        }
-
-        if (record != null && fileState.SchemaVersion != schemaVersion)
-        {
-            newSchemaVersion = schemaVersion;
-            updated = true;
-        }
-
-        if (fileState.Status != FileIndexStatus.Committed)
-        {
-            updated = true;
-        }
-
-        if (fileState.ErrorInfo != errorInfo)
-        {
-            updated = true;
-        }
-
-        if (updated)
-        {
-            file.State = fileState with
-            {
-                Status = FileIndexStatus.Committed,
-                ErrorInfo = errorInfo,
-                Projection = projection,
-                Fingerprint = fingerprint,
-                SchemaVersion = newSchemaVersion
-            };
-            fileState.Record.RecalculateCurrent();
-            _logger.LogDebug("Updated fingerprint: file=\"{File}\" key={Key} fingerprint=\"{Fingerprint}\" status={Status}",
-                fileName, key, fingerprint, FileIndexStatus.Committed);
-            _autoSaver.MarkDirty();
-
-            return IndexOperationResult.Applied;
+            record.SetFile(file);
         }
         else
         {
-            _logger.LogTrace("Upsert skipped, same file already exists: key={Key} file=\"{File}\"", key, fileName);
+            // A record gets into the index with its file, because its CurrentFile can be read without a key lock.
+            record = new RecordIndexState<TKey, TProjection> { Key = file.RecordKey };
+            record.SetFile(file);
+            _indexState.Records[file.RecordKey] = record;
+        }
+
+        link.Record = record;
+    }
+
+    private IndexOperationResult UpdateExistingFile(
+        RecordFileLink<TKey, TProjection> link,
+        FileIndexState<TKey, TProjection> file)
+    {
+        var existingFile = link.File;
+        if (existingFile.Status == file.Status &&
+            existingFile.ErrorInfo == file.ErrorInfo &&
+            existingFile.Fingerprint == file.Fingerprint &&
+            existingFile.SchemaVersion == file.SchemaVersion)
+        {
+            _logger.LogTrace("Update skipped, file state is the same: key={Key} file=\"{File}\"", file.RecordKey, file.FileName);
             return IndexOperationResult.NoChanges;
         }
+
+        link.File = file;
+        link.Record.SetFile(file);
+
+        _logger.LogDebug("Updated: file=\"{File}\" key={Key} fingerprint=\"{Fingerprint}\" status={Status}",
+            file.FileName, file.RecordKey, file.Fingerprint, file.Status);
+        _autoSaver.MarkDirty();
+
+        return IndexOperationResult.Applied;
     }
 }

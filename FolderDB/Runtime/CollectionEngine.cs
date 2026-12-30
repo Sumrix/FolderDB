@@ -56,10 +56,10 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
         _directoryReconciler = directoryReconciler;
         _processor = processor;
         _watcher = watcher;
-        _indexedFiles = new MappedDictionaryView<TKey, IReadOnlyRecordIndexState<TKey, TProjection>, IndexedFile<TProjection>>(
-            _index.Records, TryCreateIndexedFile);
-        _projections = new MappedDictionaryView<TKey, IReadOnlyRecordIndexState<TKey, TProjection>, TProjection>(
-            _index.Records, TryCreateProjection);
+        _indexedFiles = new MappedDictionaryView<TKey, FileIndexState<TKey, TProjection>, IndexedFile<TProjection>>(
+            _index.CurrentFiles, TryCreateIndexedFile);
+        _projections = new MappedDictionaryView<TKey, FileIndexState<TKey, TProjection>, TProjection>(
+            _index.CurrentFiles, TryCreateProjection);
     }
 
     /// <exception cref="ArgumentNullException">
@@ -327,10 +327,9 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
     }
 
     private static bool TryCreateProjection(
-        IReadOnlyRecordIndexState<TKey, TProjection> record,
+        FileIndexState<TKey, TProjection> fileState,
         [MaybeNullWhen(false)] out TProjection projection)
     {
-        var fileState = record.CurrentFile;
         if (fileState.Status == FileIndexStatus.Committed && fileState.ErrorInfo is null)
         {
             projection = fileState.Projection!;
@@ -342,10 +341,9 @@ internal class CollectionEngine<TKey, TRecord, TProjection> :
     }
 
     private static bool TryCreateIndexedFile(
-        IReadOnlyRecordIndexState<TKey, TProjection> record,
+        FileIndexState<TKey, TProjection> fileState,
         [MaybeNullWhen(false)] out IndexedFile<TProjection> file)
     {
-        var fileState = record.CurrentFile;
         if (fileState.Status != FileIndexStatus.Reserved)
         {
             file = new(fileState.Projection, fileState.ErrorInfo, fileState.FileName);

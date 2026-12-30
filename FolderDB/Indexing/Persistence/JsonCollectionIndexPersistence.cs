@@ -117,7 +117,6 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection>
         var dtoRecords = (
             from record in state.Records.Values
             let files = record.Files.Values
-                .Select(entry => entry.State)
                 .Where(file => file.Status != FileIndexStatus.Reserved)
                 .ToDictionary(
                     file => file.FileName,
@@ -166,7 +165,7 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection>
                 if (string.IsNullOrWhiteSpace(fileName))
                     continue;
 
-                if (state.Files.ContainsKey(fileName))
+                if (state.Links.ContainsKey(fileName))
                     continue;
 
                 // The index may be saved with another schema or other codecs. A file that is no longer
@@ -184,22 +183,19 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection>
                     ? JsonSerializer.Deserialize(fileDto.Projection, _projectionTypeInfo)
                     : default;
 
-                var file = new FileIndexEntry<TKey, TProjection>
+                var file = new FileIndexState<TKey, TProjection>
                 {
-                    State = new FileIndexState<TKey, TProjection>
-                    {
-                        Record = record,
-                        FileName = fileName,
-                        Status = fileDto.Status,
-                        ErrorInfo = fileDto.ErrorInfo,
-                        Projection = projection,
-                        Fingerprint = fileDto.Fingerprint,
-                        SchemaVersion = fileDto.SchemaVersion
-                    }
+                    RecordKey = key,
+                    FileName = fileName,
+                    Status = fileDto.Status,
+                    ErrorInfo = fileDto.ErrorInfo,
+                    Projection = projection,
+                    Fingerprint = fileDto.Fingerprint,
+                    SchemaVersion = fileDto.SchemaVersion
                 };
 
-                state.Files[fileName] = file;
-                record.Files[fileName] = file;
+                state.Links[fileName] = new RecordFileLink<TKey, TProjection> { Record = record, File = file };
+                record.SetFile(file);
             }
         }
 
@@ -208,10 +204,7 @@ internal class JsonCollectionIndexPersistence<TKey, TProjection>
             if (record.Files.Count == 0)
             {
                 state.Records.TryRemove(key, out _);
-                continue;
             }
-
-            record.RecalculateCurrent();
         }
 
         return state;

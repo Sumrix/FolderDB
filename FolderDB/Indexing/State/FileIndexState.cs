@@ -5,9 +5,9 @@ namespace FolderDB.Indexing.State;
 /// <summary>
 /// Stores the immutable in-memory state of a single file.
 /// </summary>
-internal record FileIndexState<TKey, TProjection> : IReadOnlyFileIndexState<TKey, TProjection>
+internal record FileIndexState<TKey, TProjection>
 {
-    public required RecordIndexState<TKey, TProjection> Record { get; init; }
+    public required TKey RecordKey { get; init; }
 
     public required string FileName { get; init; }
 
@@ -20,6 +20,4 @@ internal record FileIndexState<TKey, TProjection> : IReadOnlyFileIndexState<TKey
     public required FileFingerprint Fingerprint { get; init; }
 
     public int? SchemaVersion { get; init; }
-
-    IReadOnlyRecordIndexState<TKey, TProjection> IReadOnlyFileIndexState<TKey, TProjection>.Record => Record;
 }

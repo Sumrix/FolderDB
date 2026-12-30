@@ -16,8 +16,8 @@ internal class SharedIndexScope<TKey, TRecord, TProjection>(
     where TRecord : class
     where TKey : notnull
 {
-    public IReadOnlyDictionary<TKey, IReadOnlyRecordIndexState<TKey, TProjection>> Records => engine.Records;
-    public IReadOnlyDictionary<string, IReadOnlyFileIndexState<TKey, TProjection>> Files => engine.Files;
+    public IReadOnlyDictionary<TKey, FileIndexState<TKey, TProjection>> CurrentFiles => engine.CurrentFiles;
+    public IReadOnlyDictionary<string, FileIndexState<TKey, TProjection>> Files => engine.Files;
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>
     public async Task<RecordScope<TKey, TRecord, TProjection>> LockRecordAsync(

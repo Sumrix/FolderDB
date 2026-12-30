@@ -7,7 +7,7 @@ namespace FolderDB.Tests;
 public class RecordIndexStateTests
 {
     [Fact]
-    public void RecalculateCurrent_WhenCommittedAndNewerErrorInfoFilesExist_PrefersCommittedFile()
+    public void CurrentFile_WhenCommittedAndNewerErrorInfoFilesExist_PrefersCommittedFile()
     {
         var record = new RecordIndexState<string, string> { Key = "id-1" };
         AddFile(
@@ -26,13 +26,11 @@ public class RecordIndexStateTests
             FileErrorReason.Invalid,
             new DateTime(2025, 01, 01, 0, 0, 3, DateTimeKind.Utc));
 
-        record.RecalculateCurrent();
-
         Assert.Equal("committed.json", record.CurrentFile.FileName);
     }
 
     [Fact]
-    public void RecalculateCurrent_WhenOnlyErrorInfoFilesExist_PrefersUnavailableOverInvalid()
+    public void CurrentFile_WhenOnlyErrorInfoFilesExist_PrefersUnavailableOverInvalid()
     {
         var record = new RecordIndexState<string, string> { Key = "id-1" };
         AddFile(
@@ -46,21 +44,29 @@ public class RecordIndexStateTests
             FileErrorReason.Unavailable,
             new DateTime(2025, 01, 01, 0, 0, 0, DateTimeKind.Utc));
 
-        record.RecalculateCurrent();
-
         Assert.Equal("unavailable.json", record.CurrentFile.FileName);
     }
 
     [Fact]
-    public void RecalculateCurrent_WhenStatusAndWriteTimeMatch_PrefersFirstFileName()
+    public void CurrentFile_WhenStatusAndWriteTimeMatch_PrefersFirstFileName()
     {
         var record = new RecordIndexState<string, string> { Key = "id-1" };
         var timestamp = new DateTime(2025, 01, 01, 0, 0, 0, DateTimeKind.Utc);
         AddFile(record, "b.json", FileIndexStatus.Committed, timestamp);
         AddFile(record, "a.json", FileIndexStatus.Committed, timestamp);
 
-        record.RecalculateCurrent();
+        Assert.Equal("a.json", record.CurrentFile.FileName);
+    }
 
+    [Fact]
+    public void RemoveFile_WhenFileIsLast_KeepsCurrentFile()
+    {
+        var record = new RecordIndexState<string, string> { Key = "id-1" };
+        AddFile(record, "a.json", FileIndexStatus.Committed, DateTime.UnixEpoch);
+
+        record.RemoveFile("a.json");
+
+        Assert.Empty(record.Files);
         Assert.Equal("a.json", record.CurrentFile.FileName);
     }
 
@@ -70,17 +76,14 @@ public class RecordIndexStateTests
         FileIndexStatus status,
         DateTime lastWriteUtc)
     {
-        record.Files[fileName] = new FileIndexEntry<string, string>
+        record.SetFile(new FileIndexState<string, string>
         {
-            State = new FileIndexState<string, string>
-            {
-                Record = record,
-                FileName = fileName,
-                Status = status,
-                Projection = status == FileIndexStatus.Committed ? fileName : null,
-                Fingerprint = new FileFingerprint(lastWriteUtc, 1, true)
-            }
-        };
+            RecordKey = record.Key,
+            FileName = fileName,
+            Status = status,
+            Projection = status == FileIndexStatus.Committed ? fileName : null,
+            Fingerprint = new FileFingerprint(lastWriteUtc, 1, true)
+        });
     }
 
     private static void AddFile(
@@ -89,22 +92,19 @@ public class RecordIndexStateTests
         FileErrorReason errorReason,
         DateTime lastWriteUtc)
     {
-        record.Files[fileName] = new FileIndexEntry<string, string>
+        record.SetFile(new FileIndexState<string, string>
         {
-            State = new FileIndexState<string, string>
-            {
-                Record = record,
-                FileName = fileName,
-                Status = FileIndexStatus.Committed,
-                ErrorInfo = new FileErrorInfo(
-                    errorReason,
-                    FileErrorPersistence.Persistent,
-                    typeof(InvalidOperationException).FullName!,
-                    "ErrorInfo",
-                    0),
-                Projection = null,
-                Fingerprint = new FileFingerprint(lastWriteUtc, 1, true)
-            }
-        };
+            RecordKey = record.Key,
+            FileName = fileName,
+            Status = FileIndexStatus.Committed,
+            ErrorInfo = new FileErrorInfo(
+                errorReason,
+                FileErrorPersistence.Persistent,
+                typeof(InvalidOperationException).FullName!,
+                "ErrorInfo",
+                0),
+            Projection = null,
+            Fingerprint = new FileFingerprint(lastWriteUtc, 1, true)
+        });
     }
 }

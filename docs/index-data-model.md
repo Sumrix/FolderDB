@@ -11,12 +11,13 @@ Files on disk are the source of truth. The in-memory index is a lagging, rebuild
 Indexed state of one path:
 
 ```text
-FileIndexState(RecordIndexState, Status, ErrorInfo?, Projection?, Fingerprint, SchemaVersion?)
+FileIndexState(RecordKey, FileName, Status, ErrorInfo?, Projection?, Fingerprint, SchemaVersion?)
 ```
 
 | Field | Meaning |
 | --- | --- |
-| `RecordIndexState` | Record state this path currently belongs to; it provides the key and the other paths associated with it. |
+| `RecordKey` | Key of the record the file currently belongs to. |
+| `FileName` | Name of the indexed file. |
 | `Status` | `Committed` for indexed file state or `Reserved` for a file name claimed by an API write. |
 | `ErrorInfo?` | The last observed file error; absent for a reservation or successfully read file. |
 | `Projection?` | Decoded record data from the last successful read; absent while a file name is only reserved. |

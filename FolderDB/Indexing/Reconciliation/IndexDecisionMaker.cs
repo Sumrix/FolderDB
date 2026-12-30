@@ -20,7 +20,7 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
 
     public FileReconciliationDecision MakePreReadDecision(
         FileFingerprintResult fingerprintResult,
-        IReadOnlyFileIndexState<TKey, TProjection>? indexedState)
+        FileIndexState<TKey, TProjection>? indexedState)
     {
         if (!fingerprintResult.IsSuccess)
         {
@@ -51,7 +51,7 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
 
     public FileReconciliationDecision MakePostReadDecision(
         FileReadResult<RecordReadResult<TRecord>> readResult,
-        IReadOnlyFileIndexState<TKey, TProjection>? indexedState)
+        FileIndexState<TKey, TProjection>? indexedState)
     {
         // ReadFile returns no fingerprint only together with its error.
         if (readResult.Fingerprint is not { } fileFingerprint)
@@ -91,7 +91,7 @@ internal class IndexDecisionMaker<TKey, TRecord, TProjection>
         }
 
         var fileKey = _getKey(readResult.Value.Record);
-        if (!_keyEqualityComparer.Equals(fileKey, indexedState.Record.Key))
+        if (!_keyEqualityComparer.Equals(fileKey, indexedState.RecordKey))
         {
             return FileReconciliationDecision.DeleteThenUpsertRecord;
         }

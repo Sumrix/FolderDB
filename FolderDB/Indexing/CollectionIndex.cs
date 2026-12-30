@@ -14,7 +14,8 @@ internal class CollectionIndex<TKey, TRecord, TProjection>(
     where TRecord : class
     where TKey : notnull
 {
-    public IReadOnlyDictionary<TKey, IReadOnlyRecordIndexState<TKey, TProjection>> Records => engine.Records;
+    public IReadOnlyDictionary<TKey, FileIndexState<TKey, TProjection>> CurrentFiles => engine.CurrentFiles;
+    public IReadOnlyDictionary<string, FileIndexState<TKey, TProjection>> Files => engine.Files;
     public bool IsLoaded => engine.IsLoaded;
 
     /// <exception cref="OperationCanceledException">The cancellation token was canceled.</exception>

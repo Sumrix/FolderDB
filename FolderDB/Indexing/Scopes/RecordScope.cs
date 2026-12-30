@@ -16,7 +16,14 @@ internal class RecordScope<TKey, TRecord, TProjection>(
 
     public bool TryGetState([MaybeNullWhen(false)] out IReadOnlyRecordIndexState<TKey, TProjection> entry)
     {
-        return engine.Records.TryGetValue(Key, out entry);
+        return engine.TryGetRecord(Key, out entry);
+    }
+
+    public FileIndexState<TKey, TProjection>? GetFileState(
+        string fileName,
+        out IReadOnlyRecordIndexState<TKey, TProjection>? record)
+    {
+        return engine.GetFile(Key, fileName, out record);
     }
 
     public bool TryReserveFileName(string fileName)

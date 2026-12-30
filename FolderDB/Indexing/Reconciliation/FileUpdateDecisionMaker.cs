@@ -10,7 +10,8 @@ internal class FileUpdateDecisionMaker<TKey, TRecord, TProjection>(int currentSc
     public FileUpdateIntent MakePreReadIntent(
         string fileName,
         FileFingerprintResult fingerprintResult,
-        IReadOnlyFileIndexState<TKey, TProjection>? indexedState)
+        FileIndexState<TKey, TProjection>? indexedState,
+        IReadOnlyRecordIndexState<TKey, TProjection>? recordState)
     {
         if (!fingerprintResult.IsSuccess || !fingerprintResult.Fingerprint.Value.Exists)
         {
@@ -24,10 +25,14 @@ internal class FileUpdateDecisionMaker<TKey, TRecord, TProjection>(int currentSc
             return FileUpdateIntent.ReadFile;
         }
 
-        var isCurrentFile = PathHelper.OSDependedPathComparer.Equals(
-            fileName,
-            indexedState.Record.CurrentFile.FileName);
-        return indexedState.SchemaVersion != currentSchemaVersion && isCurrentFile
+        if (indexedState.SchemaVersion == currentSchemaVersion)
+        {
+            return FileUpdateIntent.DoNothing;
+        }
+
+        // Without the key lock it is unknown whether the file is current.
+        return recordState is null ||
+               PathHelper.OSDependedPathComparer.Equals(fileName, recordState.CurrentFile.FileName)
             ? FileUpdateIntent.ReadFile
             : FileUpdateIntent.DoNothing;
     }

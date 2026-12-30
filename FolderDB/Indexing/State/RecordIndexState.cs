@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FolderDB.FileStorage;
-using FolderDB.Infrastructure.Collections;
 using FolderDB.Infrastructure.Helpers;
 
 namespace FolderDB.Indexing.State;
@@ -12,81 +11,74 @@ namespace FolderDB.Indexing.State;
 /// </summary>
 /// <remarks>
 /// A record must have at least one file.
+/// Use it only under the lock of its key. Only <see cref="CurrentFile"/> can be read without the lock.
 /// </remarks>
 internal class RecordIndexState<TKey, TProjection> : IReadOnlyRecordIndexState<TKey, TProjection>
 {
-    private readonly ProjectedReadOnlyDictionary<
-        string,
-        FileIndexEntry<TKey, TProjection>,
-        IReadOnlyFileIndexState<TKey, TProjection>> _readOnlyFiles;
+    private readonly Dictionary<string, FileIndexState<TKey, TProjection>> _files = new(PathHelper.OSDependedPathComparer);
     private FileIndexState<TKey, TProjection>? _currentFile;
 
     public required TKey Key { get; init; }
-
-    public Dictionary<string, FileIndexEntry<TKey, TProjection>> Files { get; }
-
-    public IReadOnlyFileIndexState<TKey, TProjection> CurrentFile => _currentFile
+    public IReadOnlyDictionary<string, FileIndexState<TKey, TProjection>> Files => _files;
+    public FileIndexState<TKey, TProjection> CurrentFile => _currentFile
         ?? throw new InvalidOperationException("Record index state does not have a current file.");
 
-    IReadOnlyDictionary<string, IReadOnlyFileIndexState<TKey, TProjection>>
-        IReadOnlyRecordIndexState<TKey, TProjection>.Files => _readOnlyFiles;
-
-    public RecordIndexState()
+    public void SetFile(FileIndexState<TKey, TProjection> file)
     {
-        Files = new(PathHelper.OSDependedPathComparer);
-        _readOnlyFiles = new(Files, static entry => entry.State);
+        _files[file.FileName] = file;
+        RecalculateCurrent();
     }
 
-    public void RecalculateCurrent()
+    public void RemoveFile(string fileName)
     {
-        _currentFile = Files
-            .Select(kv =>
-            {
-                var state = kv.Value.State;
-                return new FileSelectionKey(GetPriority(state.Status, state.ErrorInfo), state);
-            })
-            .Max(FileComparer.Instance)
-            ?.State
-            ?? throw new InvalidOperationException("Record index state does not have files.");
-    }
+        _files.Remove(fileName);
 
-    private static int GetPriority(FileIndexStatus status, FileErrorInfo? errorInfo)
-    {
-        if (status == FileIndexStatus.Reserved)
-            return 0;
-
-        if (errorInfo is null)
-            return 3;
-
-        return errorInfo.Reason switch
+        // Removing the last file keeps CurrentFile, because it can be read without a key lock
+        // until the record is removed from the index.
+        if (_files.Count > 0)
         {
-            FileErrorReason.Unavailable => 2,
-            FileErrorReason.Invalid => 1,
-            _ => 0
-        };
+            RecalculateCurrent();
+        }
     }
 
-    private class FileComparer : IComparer<FileSelectionKey?>
+    private void RecalculateCurrent()
+    {
+        _currentFile = _files.Values.Max(FileComparer.Instance);
+    }
+
+    private class FileComparer : IComparer<FileIndexState<TKey, TProjection>>
     {
         public static FileComparer Instance { get; } = new();
 
-        public int Compare(FileSelectionKey? x, FileSelectionKey? y)
+        public int Compare(FileIndexState<TKey, TProjection>? x, FileIndexState<TKey, TProjection>? y)
         {
             if (ReferenceEquals(x, y)) return 0;
             if (x is null) return -1;
             if (y is null) return 1;
 
-            var cmp = x.Priority.CompareTo(y.Priority);
+            var cmp = GetPriority(x.Status, x.ErrorInfo).CompareTo(GetPriority(y.Status, y.ErrorInfo));
             if (cmp != 0) return cmp;
 
-            cmp = Nullable.Compare(x.State.Fingerprint.LastWriteUtc, y.State.Fingerprint.LastWriteUtc);
+            cmp = Nullable.Compare(x.Fingerprint.LastWriteUtc, y.Fingerprint.LastWriteUtc);
             if (cmp != 0) return cmp;
 
-            return -PathHelper.OSDependedPathComparer.Compare(x.State.FileName, y.State.FileName);
+            return -PathHelper.OSDependedPathComparer.Compare(x.FileName, y.FileName);
+        }
+
+        private static int GetPriority(FileIndexStatus status, FileErrorInfo? errorInfo)
+        {
+            if (status == FileIndexStatus.Reserved)
+                return 0;
+
+            if (errorInfo is null)
+                return 3;
+
+            return errorInfo.Reason switch
+            {
+                FileErrorReason.Unavailable => 2,
+                FileErrorReason.Invalid => 1,
+                _ => 0
+            };
         }
     }
-
-    private sealed record FileSelectionKey(
-        int Priority,
-        FileIndexState<TKey, TProjection> State);
 }

@@ -24,7 +24,7 @@ public class DirectoryReconcilerTests
         AssertNoRetry(harness);
 
         using var scope = await harness.Index.EnterSharedScopeAsync(TestContext.Current.CancellationToken);
-        Assert.Empty(scope.Records);
+        Assert.Empty(scope.CurrentFiles);
         Assert.Empty(scope.Files);
     }
 
@@ -46,9 +46,9 @@ public class DirectoryReconcilerTests
         AssertNoRetry(harness);
 
         using var scope = await harness.Index.EnterSharedScopeAsync(TestContext.Current.CancellationToken);
-        Assert.Single(scope.Records);
+        Assert.Single(scope.CurrentFiles);
         Assert.Single(scope.Files);
-        Assert.True(scope.Records.ContainsKey("id-a"));
+        Assert.True(scope.CurrentFiles.ContainsKey("id-a"));
         Assert.True(scope.Files.ContainsKey("a.json"));
         Assert.False(scope.Files.ContainsKey("b.json"));
     }
@@ -67,10 +67,10 @@ public class DirectoryReconcilerTests
 
         using (var scope = await harness.Index.EnterSharedScopeAsync(TestContext.Current.CancellationToken))
         {
-            Assert.Equal(2, scope.Records.Count);
+            Assert.Equal(2, scope.CurrentFiles.Count);
             Assert.Equal(2, scope.Files.Count);
-            Assert.True(scope.Records.ContainsKey("id-a"));
-            Assert.True(scope.Records.ContainsKey("id-legacy"));
+            Assert.True(scope.CurrentFiles.ContainsKey("id-a"));
+            Assert.True(scope.CurrentFiles.ContainsKey("id-legacy"));
             Assert.True(scope.Files.ContainsKey("a.json"));
             Assert.True(scope.Files.ContainsKey("legacy.json"));
             Assert.False(scope.Files.ContainsKey("broken.json"));
@@ -97,8 +97,9 @@ public class DirectoryReconcilerTests
         AssertNoRetry(harness);
 
         using var scope = await harness.Index.EnterSharedScopeAsync(TestContext.Current.CancellationToken);
-        var record = Assert.Single(scope.Records).Value;
-        Assert.Equal("shared-id", record.Key);
+        Assert.Equal("shared-id", Assert.Single(scope.CurrentFiles).Key);
+        using var recordScope = await scope.LockRecordAsync("shared-id", TestContext.Current.CancellationToken);
+        Assert.True(recordScope.TryGetState(out var record));
         Assert.Equal(2, record.Files.Count);
         Assert.Equal("b.json", record.CurrentFile.FileName);
         Assert.True(scope.Files.ContainsKey("a.json"));

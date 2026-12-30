@@ -29,8 +29,8 @@ public class FileReconcilerTests
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        harness.Index.Records["id-1"].CurrentFile.FileName.Should().Be("record.json");
-        harness.Index.Records["id-1"].CurrentFile.SchemaVersion.Should().BeNull();
+        harness.Index.CurrentFiles["id-1"].FileName.Should().Be("record.json");
+        harness.Index.CurrentFiles["id-1"].SchemaVersion.Should().BeNull();
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public class FileReconcilerTests
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        harness.Index.Records.Should().NotContainKey("id-1");
+        harness.Index.CurrentFiles.Should().NotContainKey("id-1");
     }
 
     [Theory]
@@ -78,9 +78,9 @@ public class FileReconcilerTests
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        harness.Index.Records.Should().NotContainKey(indexedKey);
-        harness.Index.Records[fileKey].CurrentFile.FileName.Should().Be("record.json");
-        harness.Index.Records[fileKey].CurrentFile.Projection.Should().Be("second");
+        harness.Index.CurrentFiles.Should().NotContainKey(indexedKey);
+        harness.Index.CurrentFiles[fileKey].FileName.Should().Be("record.json");
+        harness.Index.CurrentFiles[fileKey].Projection.Should().Be("second");
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class FileReconcilerTests
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        var state = harness.Index.Records["id-1"].CurrentFile;
+        var state = harness.Index.CurrentFiles["id-1"];
         state.Projection.Should().Be("second");
         state.Fingerprint.Should().Be(GetFingerprint(path));
     }
@@ -116,13 +116,13 @@ public class FileReconcilerTests
         var firstResult = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         firstResult.Should().Be(RetryDecision.RetryWithMinBackoff);
-        harness.Index.Records.Should().BeEmpty();
+        harness.Index.CurrentFiles.Should().BeEmpty();
 
         var secondResult = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         secondResult.Should().Be(RetryDecision.Complete);
-        harness.Index.Records.Should().ContainSingle().Which.Key.Should().Be("id-2");
-        harness.Index.Records["id-2"].CurrentFile.Projection.Should().Be("second");
+        harness.Index.CurrentFiles.Should().ContainSingle().Which.Key.Should().Be("id-2");
+        harness.Index.CurrentFiles["id-2"].Projection.Should().Be("second");
     }
 
     // The pre-read fingerprint says the file exists, the read says it does not. Feeding the stale
@@ -148,7 +148,7 @@ public class FileReconcilerTests
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        harness.Index.Records.Should().NotContainKey("id-1");
+        harness.Index.CurrentFiles.Should().NotContainKey("id-1");
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class FileReconcilerTests
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        harness.Index.Records.Should().NotContainKey("id-1");
+        harness.Index.CurrentFiles.Should().NotContainKey("id-1");
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public class FileReconcilerTests
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        var state = harness.Index.Records["id-1"].CurrentFile;
+        var state = harness.Index.CurrentFiles["id-1"];
         state.ErrorInfo.Should().NotBeNull();
         state.ErrorInfo!.Reason.Should().Be(FileErrorReason.Invalid);
     }
@@ -188,14 +188,14 @@ public class FileReconcilerTests
         await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
         var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "value"));
         await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
-        var indexedFingerprint = harness.Index.Records["id-1"].CurrentFile.Fingerprint;
+        var indexedFingerprint = harness.Index.CurrentFiles["id-1"].Fingerprint;
 
         scriptedStore.EnqueueFingerprintError(path, new UnauthorizedAccessException("first pass"));
         scriptedStore.EnqueueFingerprintError(path, new UnauthorizedAccessException("second pass"));
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        var state = harness.Index.Records["id-1"].CurrentFile;
+        var state = harness.Index.CurrentFiles["id-1"];
         state.ErrorInfo.Should().NotBeNull();
         state.ErrorInfo!.Reason.Should().Be(FileErrorReason.Unavailable);
         state.Projection.Should().Be("value");
@@ -211,7 +211,7 @@ public class FileReconcilerTests
         await using var harness = await Harness.CreateUnversionedAsync(scriptedStore);
         var path = await harness.WriteAsync("record.json", new TestRecord("id-1", "first"));
         await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
-        var indexedFingerprint = harness.Index.Records["id-1"].CurrentFile.Fingerprint;
+        var indexedFingerprint = harness.Index.CurrentFiles["id-1"].Fingerprint;
 
         await harness.WriteAsync("record.json", new TestRecord("id-1", "second"));
         scriptedStore.EnqueueFingerprintResult(path, GetFingerprint(path));
@@ -219,7 +219,7 @@ public class FileReconcilerTests
         var result = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        var state = harness.Index.Records["id-1"].CurrentFile;
+        var state = harness.Index.CurrentFiles["id-1"];
         state.ErrorInfo.Should().NotBeNull();
         state.Projection.Should().Be("first");
         state.Fingerprint.Should().Be(indexedFingerprint);
@@ -239,7 +239,7 @@ public class FileReconcilerTests
             .Should().Be(new TestRecord("id-1", "migrated-legacy"));
         persisted.Should().NotContain("LegacyValue");
 
-        var state = harness.Index.Records["id-1"].CurrentFile;
+        var state = harness.Index.CurrentFiles["id-1"];
         state.SchemaVersion.Should().Be(1);
         state.Fingerprint.Should().Be(GetFingerprint(path));
     }
@@ -255,8 +255,8 @@ public class FileReconcilerTests
         var result = await harness.Reconciler.ReconcileAsync(legacyPath, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        harness.Index.Records["id-1"].CurrentFile.FileName.Should().Be("current.json");
-        harness.Index.Records["id-1"].Files["legacy.json"].SchemaVersion.Should().Be(0);
+        harness.Index.CurrentFiles["id-1"].FileName.Should().Be("current.json");
+        harness.GetRecord("id-1").Files["legacy.json"].SchemaVersion.Should().Be(0);
         (await File.ReadAllTextAsync(legacyPath, TestContext.Current.CancellationToken)).Should().Contain("LegacyValue");
     }
 
@@ -278,13 +278,13 @@ public class FileReconcilerTests
         var firstResult = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         firstResult.Should().Be(RetryDecision.RetryWithBackoff);
-        harness.Index.Records["id-1"].CurrentFile.SchemaVersion.Should().Be(0);
+        harness.Index.CurrentFiles["id-1"].SchemaVersion.Should().Be(0);
         (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Should().Contain("LegacyValue");
 
         var secondResult = await harness.Reconciler.ReconcileAsync(path, TestContext.Current.CancellationToken);
 
         secondResult.Should().Be(RetryDecision.Complete);
-        harness.Index.Records["id-1"].CurrentFile.SchemaVersion.Should().Be(1);
+        harness.Index.CurrentFiles["id-1"].SchemaVersion.Should().Be(1);
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public class FileReconcilerTests
         JsonSerializer.Deserialize(persisted, TestsJsonContext.Default.TestRecord)
             .Should().Be(new TestRecord("id-1", "migrated-legacy"));
 
-        var record = harness.Index.Records["id-1"];
+        var record = harness.GetRecord("id-1");
         record.Files.Keys.Should().BeEquivalentTo(["record.alt"]);
         var state = record.CurrentFile;
         state.ErrorInfo.Should().BeNull();
@@ -322,8 +322,8 @@ public class FileReconcilerTests
 
         result.Should().Be(RetryDecision.Complete);
         File.Exists(legacyPath).Should().BeFalse();
-        harness.Index.Records["id-1"].Files.Keys.Should().BeEquivalentTo(["id-1.alt"]);
-        harness.Index.Records["id-2"].Files.Keys.Should().BeEquivalentTo(["record.alt"]);
+        harness.GetRecord("id-1").Files.Keys.Should().BeEquivalentTo(["id-1.alt"]);
+        harness.GetRecord("id-2").Files.Keys.Should().BeEquivalentTo(["record.alt"]);
         var taken = await File.ReadAllTextAsync(takenPath, TestContext.Current.CancellationToken);
         JsonSerializer.Deserialize(taken, TestsJsonContext.Default.TestRecord)
             .Should().Be(new TestRecord("id-2", "other"));
@@ -345,7 +345,7 @@ public class FileReconcilerTests
         JsonSerializer.Deserialize(taken, TestsJsonContext.Default.TestRecord)
             .Should().Be(new TestRecord("id-2", "other"));
         File.Exists(legacyPath).Should().BeFalse();
-        harness.Index.Records["id-1"].Files.Keys.Should().BeEquivalentTo(["id-1.alt"]);
+        harness.GetRecord("id-1").Files.Keys.Should().BeEquivalentTo(["id-1.alt"]);
     }
 
     [Fact]
@@ -367,7 +367,7 @@ public class FileReconcilerTests
             readResult, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.Complete);
-        harness.Index.Records["id-1"].CurrentFile.Projection.Should().Be("second");
+        harness.Index.CurrentFiles["id-1"].Projection.Should().Be("second");
     }
 
     [Fact]
@@ -389,8 +389,8 @@ public class FileReconcilerTests
             readResult, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.RetryWithMinBackoff);
-        harness.Index.Records.Should().NotContainKey("id-1");
-        harness.Index.Records.Should().NotContainKey("id-2");
+        harness.Index.CurrentFiles.Should().NotContainKey("id-1");
+        harness.Index.CurrentFiles.Should().NotContainKey("id-2");
     }
 
     [Fact]
@@ -405,7 +405,7 @@ public class FileReconcilerTests
         var result = await harness.Reconciler.ContinueAfterReadAsync(path, sharedScope, recordScope, readResult, TestContext.Current.CancellationToken);
 
         result.Should().Be(RetryDecision.RetryWithMinBackoff);
-        harness.Index.Records["id-1"].CurrentFile.SchemaVersion.Should().Be(0);
+        harness.Index.CurrentFiles["id-1"].SchemaVersion.Should().Be(0);
         (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Should().Contain("LegacyValue");
     }
 
@@ -524,6 +524,12 @@ public class FileReconcilerTests
             {
                 CurrentSchemaVersion = currentSchemaVersion,
             };
+        }
+
+        public IReadOnlyRecordIndexState<string, string> GetRecord(string key)
+        {
+            Engine.TryGetRecord(key, out var record).Should().BeTrue();
+            return record!;
         }
 
         public Task<string> WriteAsync(string fileName, TestRecord record)

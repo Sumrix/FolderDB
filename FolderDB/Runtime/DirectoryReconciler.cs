@@ -78,7 +78,7 @@ internal sealed class DirectoryReconciler<TKey, TRecord, TProjection>(
                 "Rescan completed: path=\"{Path}\" files={Files} entries={Entries} durationMs={DurationMs}",
                 collectionPath,
                 processingFileNames.Count,
-                sharedIndexScope.Records.Count,
+                sharedIndexScope.CurrentFiles.Count,
                 stopwatch.ElapsedMilliseconds);
         }
 

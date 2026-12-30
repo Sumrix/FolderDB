@@ -13,13 +13,13 @@ internal class CollectionIndexState<TKey, TProjection>
 {
     public ConcurrentDictionary<TKey, RecordIndexState<TKey, TProjection>> Records { get; }
 
-    public ConcurrentDictionary<string, FileIndexEntry<TKey, TProjection>> Files { get; }
+    public ConcurrentDictionary<string, RecordFileLink<TKey, TProjection>> Links { get; }
 
     public CollectionIndexState(IEqualityComparer<TKey> keyEqualityComparer)
     {
         ArgumentNullException.ThrowIfNull(keyEqualityComparer);
 
         Records = new(keyEqualityComparer);
-        Files = new(PathHelper.OSDependedPathComparer);
+        Links = new(PathHelper.OSDependedPathComparer);
     }
 }

@@ -117,7 +117,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
     {
         using var sharedIndexScope = await index.EnterSharedScopeAsync(cancellationToken);
 
-        var firstPass = await DecideAsync(path, sharedIndexScope, null, cancellationToken);
+        var firstPass = await DecideAsync(path, sharedIndexScope, null, null, cancellationToken);
         if (firstPass.IsComplete)
         {
             return CreateOutcome(firstPass);
@@ -141,7 +141,7 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
             firstPass.DiskKey.ToObject(),
             Math.Round(Stopwatch.GetElapsedTime(lockWaitStart).TotalMilliseconds, 3));
 
-        var secondPass = await DecideAsync(path, sharedIndexScope, firstPass.ReadCache, cancellationToken);
+        var secondPass = await DecideAsync(path, sharedIndexScope, scopes.First, firstPass.ReadCache, cancellationToken);
         return await ExecutePassAsync(
             path,
             secondPass,
@@ -293,17 +293,22 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
     private async Task<DecisionPass> DecideAsync(
         string path,
         SharedIndexScope<TKey, TRecord, TProjection> sharedIndexScope,
+        RecordScope<TKey, TRecord, TProjection>? heldScope,
         FileReadResult<RecordReadResult<TRecord>>? readCache,
         CancellationToken cancellationToken)
     {
         var fileName = Path.GetFileName(path);
         var fingerprintResult = fileStore.GetFileFingerprint(path);
-        var indexedState = sharedIndexScope.Files.GetValueOrDefault(fileName);
 
-        LogObservedState(fingerprintResult.Fingerprint, indexedState, fileName);
+        IReadOnlyRecordIndexState<TKey, TProjection>? indexedRecord = null;
+        var indexedFile = heldScope is not null
+            ? heldScope.GetFileState(fileName, out indexedRecord)
+            : sharedIndexScope.Files.GetValueOrDefault(fileName);
 
-        var indexDecision = _indexDecisionMaker.MakePreReadDecision(fingerprintResult, indexedState);
-        var fileUpdateIntent = _fileUpdateDecisionMaker?.MakePreReadIntent(fileName, fingerprintResult, indexedState);
+        LogObservedState(fingerprintResult.Fingerprint, indexedFile, fileName);
+
+        var indexDecision = _indexDecisionMaker.MakePreReadDecision(fingerprintResult, indexedFile);
+        var fileUpdateIntent = _fileUpdateDecisionMaker?.MakePreReadIntent(fileName, fingerprintResult, indexedFile, indexedRecord);
 
         if (!indexDecision.RequiresRead && fileUpdateIntent != FileUpdateIntent.ReadFile)
         {
@@ -314,22 +319,22 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
                 fingerprintResult.Error,
                 null,
                 GetDiskKey(readCache?.Value),
-                indexedState);
+                indexedFile);
         }
 
         var readResult = await ReadFile(path, readCache, fingerprintResult.Fingerprint, fileName, cancellationToken);
 
-        indexDecision = _indexDecisionMaker.MakePostReadDecision(readResult, indexedState);
+        indexDecision = _indexDecisionMaker.MakePostReadDecision(readResult, indexedFile);
         fileUpdateIntent = _fileUpdateDecisionMaker?.MakePostReadIntent(readResult);
 
-        return CreateReadPass(indexDecision, fileUpdateIntent, readResult, indexedState);
+        return CreateReadPass(indexDecision, fileUpdateIntent, readResult, indexedFile);
     }
 
     private DecisionPass CreateReadPass(
         FileReconciliationDecision indexDecision,
         FileUpdateIntent? fileUpdateIntent,
         FileReadResult<RecordReadResult<TRecord>> readResult,
-        IReadOnlyFileIndexState<TKey, TProjection>? indexedState)
+        FileIndexState<TKey, TProjection>? indexedState)
     {
         RecordReadResult<TRecord>? content = readResult.IsSuccess ? readResult.Value : null;
         return new(
@@ -372,14 +377,14 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
 
     private void LogObservedState(
         FileFingerprint? fingerprint,
-        IReadOnlyFileIndexState<TKey, TProjection>? indexedState,
+        FileIndexState<TKey, TProjection>? indexedState,
         string fileName)
     {
         logger.LogTrace(
             "Observed: file=\"{File}\" fingerprint=\"{Fingerprint}\" indexedKey={IndexedKey} indexedFingerprint=\"{IndexedFingerprint}\" indexedStatus={IndexedStatus} indexedSchemaVersion={IndexedSchemaVersion} indexedErrorReason={IndexedErrorReason}",
             fileName,
             fingerprint,
-            indexedState is not null ? indexedState.Record.Key : null,
+            indexedState is not null ? indexedState.RecordKey : null,
             indexedState?.Fingerprint,
             indexedState?.Status,
             indexedState?.SchemaVersion,
@@ -455,14 +460,14 @@ internal class FileReconciler<TKey, TRecord, TProjection>(
         FileError? Error,
         RecordReadResult<TRecord>? Content,
         Option<TKey> DiskKey,
-        IReadOnlyFileIndexState<TKey, TProjection>? IndexedState)
+        FileIndexState<TKey, TProjection>? IndexedState)
     {
         public FileReadResult<RecordReadResult<TRecord>>? ReadCache => Content is { } content
             ? new FileReadResult<RecordReadResult<TRecord>>(content, Fingerprint)
             : null;
 
         public Option<TKey> IndexedKey { get; } = IndexedState is not null
-            ? Option<TKey>.Some(IndexedState.Record.Key)
+            ? Option<TKey>.Some(IndexedState.RecordKey)
             : Option<TKey>.None;
 
         public bool IsComplete =>
